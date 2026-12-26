@@ -36,7 +36,7 @@ nav{display:flex;gap:8px}nav button{flex:1}
 .opts{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
 .opts button{font-family:var(--head);font-weight:700;font-size:20px;padding:12px 0}
 .ends{display:flex;justify-content:space-between;font-size:12px;color:var(--sub);margin-bottom:-6px}
-.stage{background:var(--stage);border-radius:12px;overflow:hidden}.stage svg{max-width:280px;margin:0 auto}
+.stage{background:var(--stage);border-radius:12px;overflow:hidden}.stage canvas{display:block;width:100%;max-width:280px;height:auto;margin:0 auto}.stage canvas.dot{image-rendering:pixelated}
 .say{background:var(--bg);border-radius:12px;padding:10px 14px;min-height:5.4em;display:flex;align-items:center}
 .grade{font-family:var(--head);font-size:30px;font-weight:700}
 ul{margin:0;padding-left:1.3em}
@@ -126,7 +126,21 @@ const MOVE={joy:"nod",nod:"nod",cross:"nod",wave:"nod",sad:"slow",droop:"slow",m
 const REACT={joy:["sad","nod","joy"],ang:["pleased","think","cross"],sad:["nod","think","sad"],dep:["joy","think","droop"],luck:["shrug","nod","lucky"],rel:["tense","think","pleased"]};
 let pose="idle",cur=POSE.idle.slice();
 const still=matchMedia("(prefers-reduced-motion: reduce)").matches;
-const stage=()=>'<div class="stage"><svg id="chr" viewBox="0 0 240 200" role="img" aria-label="質問する黒い人"></svg></div>';
+const stage=()=>`<div class="stage"><canvas id="chr" class="dot" width="72" height="60" role="img" aria-label="質問する黒い人"></canvas></div>`;
+const TORSO=new Path2D("M72 225V124Q72 94 102 94H138Q168 94 168 124V225Z");
+function paint(el,p,br,sway){const g=el.getContext("2d",{willReadFrequently:true}),W=el.width,H=el.height,k=W/240;
+const bg=getComputedStyle(el).getPropertyValue("--stage").trim(),ink="#111418";
+g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,W,H);g.setTransform(k,0,0,k,0,0);
+g.translate(120+sway,200);g.scale(p[11],p[11]);g.translate(-120,-200+br);
+g.fillStyle=ink;g.fill(TORSO);g.beginPath();g.arc(120+p[8],54+p[9],28,0,Math.PI*2);g.fill();
+g.lineCap=g.lineJoin="round";
+[[84,0],[156,4]].forEach(([sx,o])=>{g.beginPath();g.moveTo(sx,118);g.lineTo(p[o],p[o+1]);g.lineTo(p[o+2],p[o+3]);
+ g.strokeStyle=bg;g.lineWidth=25;g.stroke();g.strokeStyle=ink;g.lineWidth=17;g.stroke()});
+/* にじみをなくして、黒か背景色のどちらかにそろえる */
+const im=g.getImageData(0,0,W,H),a=im.data,n=parseInt(bg.slice(1),16),c=[n>>16,n>>8&255,n&255],mid=(17+20+24+c[0]+c[1]+c[2])/2;
+for(let j=0;j<a.length;j+=4){if(a[j+3]<128){a[j+3]=0;continue}const v=a[j]+a[j+1]+a[j+2]<mid?[17,20,24]:c;a[j]=v[0];a[j+1]=v[1];a[j+2]=v[2];a[j+3]=255}
+g.putImageData(im,0,0)}
+let drawnAt=0;
 function draw(t){const el=document.getElementById("chr");
 if(el){const to=POSE[pose];cur=cur.map((v,i)=>v+(to[i]-v)*(still?1:.065));const p=cur.slice(),m=still?"":MOVE[pose];
 const br=still?0:Math.sin(t/1100)*1.4,sway=still?0:Math.sin(t/2900)*1.6;
@@ -136,23 +150,120 @@ if(m==="slow"){const f=(t%5200)/2000;if(f<1)p[9]+=Math.sin(f*Math.PI)*4}
 if(m==="settle"){const d=Math.sin(t/900)*6;p[3]+=d;p[7]+=d}
 if(m==="tap"){const f=(t%2800)/500;if(f<1)p[7]-=Math.abs(Math.sin(f*Math.PI*2))*3}
 if(m==="offer"){p[6]+=Math.sin(t/1300)*3;p[7]+=Math.cos(t/1300)*3}
-const arm=(sx,ex,ey,hx,hy)=>{const d=`M${sx} 118L${ex} ${ey}L${hx} ${hy}`;return `<path d="${d}" fill="none" stroke-linecap="round" stroke-linejoin="round" style="stroke:var(--stage)" stroke-width="22"/><path d="${d}" fill="none" stroke="#111418" stroke-linecap="round" stroke-linejoin="round" stroke-width="17"/>`};
-const hx=120+p[8],hy=54+p[9];
-el.innerHTML=`<g transform="translate(${120+sway} 200) scale(${p[11]}) translate(-120 -200)" fill="#111418"><g transform="translate(0 ${br})"><path d="M72 225V124Q72 94 102 94H138Q168 94 168 124V225Z"/><circle cx="${hx}" cy="${hy}" r="28"/>${arm(84,p[0],p[1],p[2],p[3])}${arm(156,p[4],p[5],p[6],p[7])}</g></g>`}
+if(t-drawnAt>=110){drawnAt=t;paint(el,p,br,sway)}}
 requestAnimationFrame(draw)}
 requestAnimationFrame(draw);
 
 const yday=()=>{const d=new Date();d.setDate(d.getDate()-1);return today(d)};
 /* 記録・答え直しができるのは今日と昨日だけ */
-function start(d){if(d!==today()&&d!==yday())return home();ans=memory[d]&&Array.isArray(memory[d].a)?memory[d].a.slice():[];step=0;day=d;fast=[];trust=false;question()}
+function start(d){if(d!==today()&&d!==yday())return home();ans=memory[d]&&Array.isArray(memory[d].a)?memory[d].a.slice():[];step=0;day=d;fast=[];trust=false;linked.clear();run_={side:0,n:0};question()}
 const words=x=>day===today()?x:x.replace("明日も","次の日も").replace(/今日(?!は早く)/g,"昨日");
+function greet(){const h=new Date().getHours(),y=memory[yday()],r=valid(y)?view(yday()):null,n=streak();
+let s=h<4?"遅くまで起きているんだな。":h<11?"おはよう。":h<18?"やあ、来たな。":"お疲れさま。";
+if(valid(memory[today()]))return s+"今日の分は聞いた。変化があったなら、聞き直そう。";
+if(r)s+=r.dep>=65?"昨日はだいぶ疲れていたな。今日は少し戻ったか？":r.ang>=65?"昨日は腹の立つことがあったようだな。尾を引いていないか？":total(r)>=65?"昨日はいい一日だったようだな。続きを聞かせてくれ。":"昨日の続きを聞こうか。";
+else s+=dates().length?"少し間が空いたな。また会えて何よりだ。":"はじめまして。君の話を聞かせてくれ。";
+return n>=3?s+` ${n}日続けて来ているな。`:s}
 function home(){nav(false);const t=today(),done=valid(memory[t]);pose="wave";
-app.innerHTML=warn()+`<nav aria-label="結果を見る">${[[t,"今日","see"],[yday(),"昨日","seeY"]].map(([d,n,id])=>`<button id="${id}"${valid(memory[d])?"":" disabled"}>${n}の結果${valid(memory[d])?"を見る":"（未記録）"}</button>`).join("")}</nav><section class="card">${stage()}<h2>${md(t)}、今日はどうだった？</h2><p>24問、肩の力を抜いて答えてくれ。まとめるのは私がやる。</p>
+app.innerHTML=warn()+`<nav aria-label="結果を見る">${[[t,"今日","see"],[yday(),"昨日","seeY"]].map(([d,n,id])=>`<button id="${id}"${valid(memory[d])?"":" disabled"}>${n}の結果${valid(memory[d])?"を見る":"（未記録）"}</button>`).join("")}</nav><section class="card">${stage()}<h2>${md(t)}、今日はどうだった？</h2><p>${greet()}</p><p>24問、肩の力を抜いて答えてくれ。まとめるのは私がやる。</p>
 <p class="sub">記録した日数 ${dates().length}日 ／ 連続 ${streak()}日</p>
 <button class="primary" id="go">${done?"今日の分を答え直す":"話をはじめる"}</button>
 <button id="goY">${valid(memory[yday()])?"昨日の分を答え直す":"昨日の分を記録する"}（${md(yday())}）</button></section>
 <p class="sub">記録はこの端末のブラウザだけに保存されます。日々のふり返り用で、医学的な診断ではありません。</p>`;
 go.onclick=()=>start(today());goY.onclick=()=>start(yday());see.onclick=()=>result(t);seeY.onclick=()=>result(yday())}
+
+/* ===== 会話 ===== */
+const said_=new Set();
+function pick(list){let rest=list.filter(x=>!said_.has(x));if(!rest.length){list.forEach(x=>said_.delete(x));rest=list}
+const v=rest[Math.floor(Math.random()*rest.length)];said_.add(v);return v}
+const level=n=>n<3?0:n>3?2:1;
+/* 返事の引き出し: 指数ごとに [当てはまらない, 中間, 当てはまる] */
+const POOL={
+joy:[["そうか。次に期待しよう。","そういう巡りの日もある。","静かな日だったんだな。","楽しみは、取っておいたと思えばいい。","無理に盛り上がらなくていいさ。","なるほど。心に余白ができた日、かもな。"],
+["ほどほど、いいじゃないか。","それくらいが長続きする。","悪くない手触りだな。","小さくても、あったことはあった。","ふむ。七分目くらいか。","その加減、私は好きだよ。"],
+["それはいい。","いいな。聞いていて私も少し嬉しい。","よかったじゃないか。","そういう瞬間は、覚えておく価値がある。","ふっ。顔が浮かぶようだ。","存分に味わっておけ。"]],
+ang:[["穏やかで何よりだ。","波は立たなかったか。","いい流し方をしているな。","心の水面は静か、と。","それなら安心した。","余計な荷物がないのはいい。"],
+["少しだけ、か。","小さな棘くらいだな。","抑えたな。見事だ。","気に留めておこう。","まあ、人間だからな。","飲み込んだ分は、どこかで吐き出せ。"],
+["それは腹が立つな。","怒っていい場面だったんだろう。","よく手を出さずに済ませた。大人だ。","熱が伝わってくるよ。","そうか。言いたいことは山ほどあるだろう。","君が軽く扱われていい理由はない。"]],
+sad:[["大丈夫そうだな。","そこは曇らなかったか。","よかった。","心は持ちこたえているな。","それを聞いて、ほっとした。","穏やかな方でいられたんだな。"],
+["少し沁みたか。","薄い雲がかかった感じだな。","言葉にしきれないやつか。","そうか。覚えておくよ。","無理に晴らさなくていい。","その揺れも、君の一部だ。"],
+["そうか。……つらかったな。","それは重かっただろう。","よくここに書けたな。","急いで立ち直らなくていい。","今は、そのままでいい。","一人で抱えきる必要はないよ。"]],
+dep:[["動けているな。","足取りは軽そうだ。","いい調子だ。","底力は残っているな。","それは頼もしい。","その状態を守ろう。"],
+["少し重め、と。","省エネ運転くらいか。","まだ持ちこたえているな。","今日は八割で上出来だ。","無理の手前、かもしれないな。","小休止を挟もう。"],
+["無理はしなくていい。","だいぶ消耗しているな。","ここまで動いただけで十分だ。","今日の合格点は、低くていい。","休むのは、怠けることじゃない。","君のせいじゃなく、疲れのせいかもしれない。"]],
+luck:[["そういう日もある。","風向きが悪かったな。","運は貯金だと思っておこう。","明日の分に回したんだろう。","外れの日を笑い飛ばすのも手だ。","ふむ、今日は渋かったか。"],
+["まずまずの引きだ。","可もなく不可もなく、だな。","悪くはない。","そこそこの追い風、と。","平常運転が一番助かる。","小吉といったところか。"],
+["ついていたな。","いい流れだ。","素直に喜んでおけ。","その運、君が呼んだのかもな。","大吉だな。","こういう日は、少し大胆になってもいい。"]],
+rel:[["休みが足りないかもな。","ずっと張り詰めていたのか。","呼吸が浅くなっていないか。","それは、肩が凝りそうだ。","緩める時間を、予定に入れてもいい。","今夜こそは、ゆっくりな。"],
+["そこそこ休めたな。","少しは緩んだようだ。","合間の一息、大事だ。","半分くらいは戻ったか。","もう一伸びできると、なおいい。","悪くない休み方だ。"],
+["いい時間だったな。","よく緩められている。","それは上等な過ごし方だ。","休み上手は、強いぞ。","その空気、こちらにも伝わるよ。","大事にしたい時間だな。"]]};
+/* 答えどうしをつなげる: [質問A, 同意(1)か否定(0), 質問B, 同意か否定, ひとこと] */
+const LINK=[
+["ちゃんと笑った",1,"泣きたくなった",1,"笑いもしたし、泣きたくもなったのか。気持ちが大きく動いた日だな。"],
+["ちゃんと笑った",1,"心は別だった",1,"笑った場面はあったが、心は別のところにいたのか。……気を遣ったんだな。"],
+["ムカッと",1,"言い方がきつい",1,"さっきの苛立ちは、きつい言い方をする相手のせいか。それは無理もない。"],
+["ムカッと",0,"待たされて",1,"待たされてイラついたが、ムカッとするほどではなかったと。上手く収めたな。"],
+["ムカッと",1,"物に当たりたく",0,"腹は立っても、物には当たりたくならなかったか。自分の手綱を握れているな。"],
+["体、重かった",1,"ぐっすり眠れた",0,"体の重さは、眠りの浅さから来ていそうだな。今夜の優先事項は決まりだ。"],
+["体、重かった",1,"ぐっすり眠れた",1,"眠れても体が重いのか。睡眠だけでは抜けない疲れかもしれないな。続くようなら相談を。"],
+["面倒だった",1,"部屋の片づけ",1,"面倒さは部屋にも出たか。片づけは、ひと区画だけで合格にしよう。"],
+["面倒だった",1,"自分から何か",1,"面倒だと思いつつ、自分から動いたのか。それは大したものだ。"],
+["好きなことも、気が乗らなかった",1,"推し",1,"好きなことに気が乗らない中でも、推しは効いたんだな。いい命綱だ。"],
+["誰かとの会話",1,"さみしいな",1,"会話は楽しめたのに、さみしさも残ったのか。終わった後ほど静かになるからな。"],
+["誰かに会いたく",1,"会いたい人とうまく",1,"会いたいと思って、ちゃんと会えたのか。それは何よりだ。"],
+["誰かに会いたく",1,"会いたい人とうまく",0,"会いたい気持ちはあったが、叶わなかったか。短い一言を送るだけでも違うぞ。"],
+["さみしいな",1,"甘えたく",1,"さみしくて、甘えたくもなったか。素直でいい。頼れる相手に少し寄りかかれ。"],
+["おいしいもの",1,"ゆっくり味わって",1,"うまいものを、ゆっくり味わえたのか。今日の特等席だな。"],
+["そわそわした",1,"深く息",0,"そわそわして、息も浅かったか。今ここで一つ、長く吐いてみろ。"],
+["自分ダメだな",1,"達成感",1,"やり遂げたこともあるのに、自分を責めたのか。採点が厳しすぎるぞ、君は。"],
+["自分ダメだな",1,"「ありがとう」",1,"自分を責めた日でも、君に礼を言った人がいる。そちらも数に入れておけ。"],
+["タイミングよく",0,"ついてないな",1,"噛み合わなさと不運が重なったか。それは君の落ち度ではないよ。"],
+["気持ち、落ち着いてた",1,"力、入りっぱなし",1,"気持ちは静かでも、体は力んでいたのか。心より先に体が気づくこともある。"],
+["夢中になれること",1,"あっという間",1,"夢中になって、時間が消えたわけだ。いい一日の使い方だな。"],
+["明日もやりたい",1,"自分から何か",1,"自分で始めたことが、明日の楽しみになったのか。いい循環だ。"],
+["くだらないことで笑えた",1,"ついてないな",1,"ついていなくても、くだらないことで笑えたのか。その強さは本物だ。"]];
+function answersOf(a,x){const m={};(a||[]).forEach((v,i)=>{if(v&&Q[i])m[Q[i][0]]=v});for(const i in x||{})if(EX[i])m[EX[i][0]]=x[i];return m}
+const linked=new Set();
+function link(text,map){const keys=Object.keys(map),val=f=>{const k=keys.find(k=>k.includes(f));return k===undefined?null:map[k]},ok=(v,w)=>v!==null&&(w?v>=4:v<=2);
+for(let n=0;n<LINK.length;n++){const [a,wa,b,wb,line]=LINK[n];if(!linked.has(n)&&(text.includes(a)||text.includes(b))&&ok(val(a),wa)&&ok(val(b),wb)){linked.add(n);return line}}
+return ""}
+/* 同じ方向の答えが続いたら気づく */
+let run_={side:0,n:0};
+function mood(cat,v,rev){const e=rev?6-v:v,good=cat==="joy"||cat==="luck"||cat==="rel",side=level(e)===1?0:(e>3)===good?1:-1;
+run_=side&&side===run_.side?{side,n:run_.n+1}:{side,n:side?1:0};
+if(run_.n!==4)return "";
+return side>0?pick(["いい答えが続いているな。今日は風向きがいい。","聞いていて、こちらまで軽くなる流れだ。"]):pick(["少し重い答えが続いたな。休みながらでいいぞ。","しんどい話が重なったな。急がなくていい。"])}
+/* 次の質問へのつなぎ */
+function bridge(i){if(!i)return "まずは一つ目だ。";const q=Q[i-1],v=ans[i-1];if(i===12)return "ここで半分だ。いいペースだよ。";if(i===Q.length-1)return "これで最後の一つだ。";
+if(!v)return "";const e=q[5]?6-v:v,heavy=["ang","sad","dep"].includes(q[1])&&e>3;
+if(heavy)return pick(["話してくれて助かる。では次を。","うん、受け取った。ゆっくり次へ行こう。","その話は覚えておく。次の質問だ。"]);
+if(q[1]!==Q[i][1])return pick(["さて、少し話題を変えよう。","ところで。","次は別の角度から。","ふむ。では、こちらはどうだ。"]);return ""}
+/* 追加質問の途中の深掘り: [聞くこと, [[選択肢, 返事]...]] */
+const DEEP={
+joy:{hi:[["何がいちばん効いた？",[["人","人がくれる楽しさは後に残る。その相手は大事にな。"],["好きなもの","好きなものがあるのは強みだ。疲れた日の避難先になる。"],["自分のやったこと","自分で作った楽しさか。それは誇っていい。"]]],["その楽しさ、誰かに話したか？",[["話した","いいな。話すと、楽しさはもう一度味わえる。"],["まだ","なら、まず私が聞いた。あとで誰かにも分けてやれ。"],["自分だけの秘密","それもいい。大事にしまっておけ。"]]]],
+lo:[["楽しめなかったのは、何が近い？",[["時間がなかった","時間の問題か。十分だけでも、君のための枠を作ろう。"],["気分が乗らなかった","そういう日は待つのも手だ。楽しめない自分を責めるなよ。"],["特に何もなかった","何もない日は、次の何かの助走かもしれない。"]]]]},
+ang:{hi:[["原因はどのあたりだ？",[["人","人相手は消耗する。距離を取れるなら、取っていい。"],["出来事","理不尽は突然来るからな。君の対応を一つ褒めておけ。"],["自分自身","自分に腹が立つのは、本気だった証拠だ。ただ、ほどほどにな。"]]],["その怒り、今はどうなっている？",[["まだ熱い","なら返事も決断も明日だ。今夜は寝かせよう。"],["少し冷めた","冷ませたのは君の力だ。"],["もう平気","切り替えたな。見事だ。"]]]],
+lo:[["穏やかでいられた理由は？",[["余裕があった","余裕は財産だ。何が作ってくれたか、覚えておくといい。"],["周りがよかった","いい環境だ。礼を言いたい相手がいるかもな。"],["流すようにした","流す技を使えるのか。大人だな。"]]]]},
+sad:{hi:[["その気持ちは、いつ頃のことから来ている？",[["今日の出来事","今日の傷は、まだ新しい。手当てを急がなくていい。"],["前からのこと","長く持っているんだな。重くなったら、信頼できる人か専門の窓口に預けてくれ。"],["自分でもわからない","理由がわからない悲しさもある。名前がつかなくても、本物だ。"]]],["今、何があると少し楽になる？",[["一人の時間","いいだろう。静かな場所で、温かいものを。"],["誰かの声","それなら一言だけでも送ってみろ。「少し話せる？」で足りる。"],["眠ること","眠りは優秀な応急手当だ。今夜は早めに。"]]]],
+lo:[["沈まずに済んだのは、何のおかげだと思う？",[["人","支えがあるのは心強いな。"],["忙しさ","気が紛れたか。落ち着いた時に波が来たら、また教えてくれ。"],["自分の切り替え","それは君が身につけた技だ。"]]]]},
+dep:{hi:[["どこがいちばん重い？",[["体","体からの要望だ。今夜は睡眠を最優先にしよう。"],["頭","考えすぎで熱を持っているのかもな。画面を閉じる時間を作ろう。"],["気持ち","気持ちが重い日が何日も続くなら、専門家に話してほしい。早めで損はない。"]]],["今日、一つでもできたことは？",[["ある","その一つは、重い中でやった一つだ。価値が違う。"],["思いつかない","ここまで答えている。それも一つに数えろ。"],["寝て起きた","十分だ。それが土台になる。"]]]],
+lo:[["元気の元は、何だと思う？",[["睡眠","基本が効いているな。崩すなよ。"],["楽しみな予定","先に灯りがあると、人は歩ける。"],["たまたま","たまたまでも元気は元気だ。使いすぎないように。"]]]]},
+luck:{hi:[["そのツキ、何に使いたい？",[["挑戦","いいな。小さく賭けるのは悪くない。"],["誰かに分ける","運の使い方を知っているな。"],["温存","堅実だ。そういうところは信用できる。"]]],["一番のラッキーは、偶然か？",[["偶然","偶然に気づけるのも才能だ。"],["少し狙った","準備した者のところに来る類いだな。"],["誰かのおかげ","なら、その人は君の幸運の一部だ。"]]]],
+lo:[["ついてないのは、どのあたりだ？",[["時間・間の悪さ","噛み合わない日は、大事な用を急がないことだ。"],["人とのすれ違い","一日だけのすれ違いなら、明日には解けることもある。"],["小さなミス","小さいうちに気づけたと思えばいい。"]]]]},
+rel:{hi:[["どんな時間が一番ほどけた？",[["一人の時間","一人で満ちる時間があるのは強い。"],["誰かといる時間","力を抜ける相手か。得がたいな。"],["眠りやお風呂","体から緩めるのは理にかなっている。"]]],["その時間、明日も取れそうか？",[["取れそう","よし。予定に書いてしまえ。"],["難しそう","五分でもいい。窓の外を眺めるだけで違う。"],["わからない","取れたら儲けもの、くらいでいこう。"]]]],
+lo:[["休まらなかったのは、何のせいだ？",[["やること","頭の外に出そう。紙に書けば、覚えておく仕事は減る。"],["人への気遣い","気を回せる分、削れる。今夜は自分に回してやれ。"],["心配ごと","今どうにもならない心配は、明日の欄に移しておこう。"]]]]}};
+const deepUsed=new Set();let sinceDeep=0;
+function deepFor(q,v){sinceDeep++;const lv=level(q[2]?6-v:v);if(lv===1||sinceDeep<6||(sinceDeep<11&&Math.random()<.6))return null;
+const key=lv===2?"hi":"lo",list=DEEP[q[1]][key].filter(d=>!deepUsed.has(d));if(!list.length)return null;
+const d=list[Math.floor(Math.random()*list.length)];deepUsed.add(d);sinceDeep=0;return d}
+function deep(d,item,q,v,after){nav(false);pose=pick(["ask","think"]);
+app.innerHTML=`<section class="card"><p class="sub">少し寄り道（点数には含めない）</p>${stage()}
+<p class="say q" id="say" aria-live="polite">${words(pick(["少し聞かせてくれ。","そこは気になるな。","ちょっと待った。一つだけ。"])+short(q[0])+"は"+v+"だったな。"+item[0])}</p>
+<div class="opts" style="grid-template-columns:1fr" id="choices">${item[1].map((c,k)=>`<button data-k="${k}" style="font-size:15px">${c[0]}</button>`).join("")}<button data-k="-1" style="font-size:15px">今はいい</button></div>
+<button class="primary" id="next" hidden>質問に戻る</button></section>`;
+let text="";app.querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>{const k=+b.dataset.k;text=k<0?"わかった。質問に戻ろう。":item[1][k][1];
+say.textContent=words(text);pose=k<0?"nod":pick(["nod","pleased","sad"]);choices.hidden=true;next.hidden=false});
+next.onclick=e=>{if(e.detail>1)return;fast=[];after(words(text))};scrollTo(0,0)}
 
 /* 早すぎる回答の確認: FAST_MS未満がFAST_RUN問続いたら声をかける */
 const FAST_MS=1200,FAST_RUN=5;
@@ -172,15 +283,20 @@ hold()}
 
 function question(){nav(false);const q=Q[step];
 app.innerHTML=`<section class="card"><p class="sub">${md(day)}の記録 ／ 質問 ${step+1} / ${Q.length}</p><div class="bar"><i style="width:${step/Q.length*100}%"></i></div>
-${stage()}<p class="say q" id="say" aria-live="polite">${words(q[0])}</p>
+${stage()}<p class="sub" id="lead">${words(bridge(step))}</p><p class="say q" id="say" aria-live="polite">${words(q[0])}</p>
 <div class="ends"><span>当てはまらない</span><span>当てはまる</span></div>
 <div class="opts">${[1,2,3,4,5].map(v=>`<button data-v="${v}" aria-pressed="false">${v}</button>`).join("")}</div>
 <p class="sub" id="hint" hidden>同じ数字をもう一度押すと、質問を確認できる。</p>
 <button class="primary" id="next" hidden>${step<Q.length-1?"次の質問へ":"結果を見る"}</button>
 <button id="back">${step?"前の質問へ":"やめる"}</button></section>`;
-let showingQ=true;
+let showingQ=true;const memo={};
+const answer=v=>{if(memo[v])return memo[v];const lv=level(v);
+let text=Math.random()<.6?q[2+lv]:pick(POOL[q[1]][level(q[5]?6-v:v)]);
+/* 逆向きの質問は、文の意味に合う専用の返事を使う */
+if(q[5])text=q[2+lv];
+const more=link(q[0],answersOf(ans,{}))||mood(q[1],v,q[5]);return memo[v]=more?text+" "+more:text};
 const reply=v=>{ans[step]=v;const lv=n=>n<3?0:n>3?2:1;
- pose=REACT[q[1]][lv(q[5]?6-v:v)];say.textContent=words(q[2+lv(v)]);next.hidden=false;hint.hidden=false;showingQ=false;
+ pose=REACT[q[1]][lv(q[5]?6-v:v)];say.textContent=words(answer(v));next.hidden=false;hint.hidden=false;showingQ=false;
  app.querySelectorAll("[data-v]").forEach(b=>b.setAttribute("aria-pressed",+b.dataset.v===v))};
 shownAt=performance.now();let first=!ans[step];
 app.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>{const v=+b.dataset.v;if(first){timed(step);first=false}
@@ -218,7 +334,7 @@ return s+"</svg>"}
 
 /* 追加質問100問: [質問, 指数, 逆転] */
 const EX=[["おいしいもの、食べた？","joy"],["予定を邪魔されてムッとした？","ang"],["期待していたことが外れて落ち込んだ？","sad"],["朝、起き上がるのがつらかった？","dep"],["乗り物や信号がいいタイミングだった？","luck"],["ゆっくり味わって食事できた？","rel"],["いい音楽や声に出会えた？","joy"],["待たされてイラッとした？","ang"],["自分だけ輪の外にいる気がした？","sad"],["身支度がいつもより重たかった？","dep"],["欲しいものがちょうど手に入った？","luck"],["深く息ができていた？","rel"],["誰かとの会話、楽しかった？","joy"],["言い方がきつい人に出会った？","ang"],["言われた一言が引っかかって沈んだ？","sad"],["集中が続かなかった？","dep"],["天気が味方してくれた？","luck"],["ぐっすり眠れた感覚があった？","rel"],["何か作ったり、手を動かしたりして楽しかった？","joy"],["自分の話を聞いてもらえなかった？","ang"],["昔を思い出して切なくなった？","sad"],["簡単なことも決められなかった？","dep"],["誰かに親切にしてもらえた？","luck"],["ひとりで落ち着ける時間があった？","rel"],["空や景色を見て「いいな」と思った？","joy"],["物に当たりたくなった？","ang"],["誰かに会いたくなった？","sad"],["食欲がいつもと違った？","dep"],["勘が当たった？","luck"],["安心して話せる人といられた？","rel"],["推しや好きなものに癒やされた？","joy"],["音や人混みがうっとうしかった？","ang"],["がんばりが報われない気がした？","sad"],["寝つけないか、寝すぎた？","dep"],["会いたい人とうまく会えた？","luck"],["お風呂や着替えでほっとした？","rel"],["達成感のあること、あった？","joy"],["理不尽だと思うことがあった？","ang"],["ふいに胸がぎゅっとなった？","sad"],["人と話すのがしんどかった？","dep"],["お得なことがあった？","luck"],["急かされずに過ごせた？","rel"],["ちょっと得意げになる瞬間はあった？","joy"],["つい言い方が強くなった？","ang"],["大事なものをなくした気分になった？","sad"],["返信するのがおっくうだった？","dep"],["ミスしそうで、ぎりぎり助かった？","luck"],["スマホから離れる時間があった？","rel"],["新しいことを知って面白かった？","joy"],["心の中で文句を言った？","ang"],["誰かの悲しい話に引っぱられた？","sad"],["頭がぼんやりしていた？","dep"],["いい知らせが届いた？","luck"],["外の空気を気持ちよく感じた？","rel"],["誰かに「ありがとう」と言われた？","joy"],["機械やアプリにイライラした？","ang"],["本当の気持ちを言えなかった？","sad"],["先のことを考えると気が重かった？","dep"],["くじやゲームで引きがよかった？","luck"],["居心地のいい場所にいられた？","rel"],["鼻歌が出るような気分の時はあった？","joy"],["自分の失敗に腹が立った？","ang"],["笑っていても、心は別だった？","sad"],["何をしても楽しさが薄かった？","dep"],["選んだものが当たりだった？","luck"],["ぼーっとできる時間があった？","rel"],["時間があっという間だった？","joy"],["約束を軽く扱われた気がした？","ang"],["「わかってもらえないな」と思った？","sad"],["部屋の片づけに手が出なかった？","dep"],["ちょうどいい一言や情報に出会えた？","luck"],["あごや眉間に力が入っていた？","rel",1],["自分から何かやってみた？","joy"],["ため息まじりに「は？」と思った？","ang"],["静かな時間がさみしく感じた？","sad"],["時間だけが過ぎた感じがした？","dep"],["予定が思ったより早く片づいた？","luck"],["時間に追われている感じがした？","rel",1],["くだらないことで笑えた？","joy"],["比べられて嫌な気分になった？","ang"],["後悔することがあった？","sad"],["いつもより自分を責めた？","dep"],["きれいなものを偶然見つけた？","luck"],["頭の中がずっと忙しかった？","rel",1],["楽しみな予定を思い浮かべた？","joy"],["頭に血がのぼる瞬間があった？","ang"],["ため息が多かった？","sad"],["横になっていたい時間が長かった？","dep"],["なんとなく「ついてる」と感じた？","luck"],["何かを気にして休まらなかった？","rel",1],["今日の話、誰かにしたくなった？","joy"],["誰にも話しかけられたくなかった？","ang"],["がっかりする知らせがあった？","sad"],["「もう休みたい」と何度も思った？","dep"],["いい出会いや再会があった？","luck"],["香りや温かさに癒やされた？","rel"],["体を動かして気持ちよかった？","joy"],["前の出来事を思い出してムカついた？","ang"],["誰かに甘えたくなった？","sad"],["小さな用事が大きな山に見えた？","dep"]];
-const XR={joy:["そうか。次に期待しよう。","ほどほど、いいじゃないか。","それはいい。"],ang:["穏やかで何よりだ。","少しだけ、か。","それは腹が立つな。"],sad:["大丈夫そうだな。","少し沁みたか。","そうか。……つらかったな。"],dep:["動けているな。","少し重め、と。","無理はしなくていい。"],luck:["そういう日もある。","まずまずの引きだ。","ついていたな。"],rel:["休みが足りないかもな。","そこそこ休めたな。","いい時間だったな。"]};
+const exLead=(d,i)=>{const n=exCount(d);return n===25?"25問。まだ付き合えるか？":n===50?"半分まで来たな。大したものだ。":n===75?"残り25問。もう少しだ。":n===90?"あと10問。最後まで聞かせてくれ。":""};
 const exCount=d=>Object.keys((memory[d]||{}).x||{}).length;
 const canEdit=d=>d===today()||d===yday();
 function detail(d){const r=memory[d];if(!r.a)return null;const o={};CATS.forEach(c=>{let sum=0,n=0;
@@ -230,22 +346,25 @@ return `<section class="card"><h2>くわしい記録</h2>${n?`<p class="sub">追
 ${canEdit(d)&&n<EX.length?`<button class="primary" id="more">${n?"追加質問の続きから":"追加質問をはじめる"}</button>`:""}${n>=EX.length?'<button id="melt">最後のひとことを聞く</button>':""}${canEdit(d)&&n?'<button id="exRedo">追加質問を最初からやり直す</button>':""}</section>`}
 function extra(d,i,said){if(!canEdit(d))return home();nav(false);day=d;const q=EX[i];
 app.innerHTML=`<section class="card"><p class="sub">${md(d)} ／ 追加質問 ${i+1} / ${EX.length}（回答済み ${exCount(d)}）</p><div class="bar"><i style="width:${exCount(d)}%"></i></div>
-${stage()}<div class="say" style="display:block;min-height:7em" aria-live="polite"><p class="sub">${said||"もう少し、聞かせてくれ。"}</p><p class="q" style="min-height:0">${words(q[0])}</p></div>
+${stage()}<div class="say" style="display:block;min-height:7em" aria-live="polite"><p class="sub">${said||"もう少し、聞かせてくれ。"}</p><p class="sub">${words(exLead(d,i))}</p><p class="q" style="min-height:0">${words(q[0])}</p></div>
 <div class="ends"><span>当てはまらない</span><span>当てはまる</span></div>
 <div class="opts">${[1,2,3,4,5].map(v=>`<button data-v="${v}" aria-pressed="${((memory[d].x||{})[i])===v}">${v}</button>`).join("")}</div>
 <div class="row"><button id="back"${i?"":" hidden"}>前の質問へ</button><button id="quit">ここで終える</button></div></section>`;
 app.querySelectorAll("[data-v]").forEach(b=>b.onclick=e=>{if(e.detail>1)return;const v=+b.dataset.v;load();if(!memory[d])return home();
 const m=memory[d];m.x=m.x||{};m.t=m.t||{};m.c=m.c||{};
 if(m.x[i]===undefined)m.t[i]=Math.round((performance.now()-shownAt)/100)/10;else if(m.x[i]!==v)m.c[i]=1;
-m.x[i]=v;save();timed(i);const e2=q[2]?6-v:v,lv=n=>n<3?0:n>3?2:1;pose=REACT[q[1]][lv(e2)];
+m.x[i]=v;save();timed(i);const e2=q[2]?6-v:v;pose=REACT[q[1]][level(e2)];
 const go_on=()=>{if(exCount(d)>=EX.length)return guess(d,()=>finale(d),true);
 let next=i+1;while(next<EX.length&&memory[d].x[next])next++;
 if(next>=EX.length){next=0;while(memory[d].x[next])next++}
-extra(d,next,XR[q[1]][lv(v)])};
+const m2=memory[d],more=link(q[0],answersOf(m2.a,m2.x))||mood(q[1],v,q[2]);
+const reply_=words(pick(POOL[q[1]][level(e2)])+(more?" "+more:""));
+const item=deepFor(q,v);if(item)return deep(d,item,q,v,t=>extra(d,next,t));
+extra(d,next,reply_)};
 if(tooFast())check(go_on,run=>{load();run.forEach(j=>["x","t","c"].forEach(k=>{if(memory[d][k])delete memory[d][k][j]}));save();extra(d,run[0],"では、ゆっくりいこう。")});else go_on()});
 shownAt=performance.now();
 back.onclick=()=>{fast=[];extra(d,i-1)};quit.onclick=()=>exCount(d)>=10?guess(d,()=>result(d)):result(d)}
-function resume(d){const x=memory[d].x||{};let i=0;while(x[i])i++;fast=[];trust=false;pose="ask";extra(d,i)}
+function resume(d){const x=memory[d].x||{};let i=0;while(x[i])i++;fast=[];trust=false;linked.clear();run_={side:0,n:0};deepUsed.clear();sinceDeep=0;pose="ask";extra(d,i)}
 /* 追加質問の回答から予想する。回答は保存せず、点数やレポートにも使わない。
    keys: 参考にする追加質問の一部（先頭が-なら逆向き） */
 const GUESS=[
