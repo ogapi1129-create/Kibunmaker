@@ -53,6 +53,8 @@ svg{display:block;width:100%;height:auto}svg text{fill:var(--sub);font-family:va
 button:disabled{opacity:.4;cursor:default}
 textarea{width:100%;min-height:90px;font-size:12px;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px}
 summary{cursor:pointer}
+table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}th,td{padding:6px 2px;border-bottom:1px solid var(--line);text-align:right}th:first-child,td:first-child{text-align:left}th{color:var(--sub);font-weight:400}
+.legend{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.legend button{font-size:12px;padding:8px 2px}.legend [aria-pressed="false"]{opacity:.35}
 </style>
 <main>
 <h1>あなたの気分記録サイト</h1>
@@ -359,13 +361,14 @@ let list=CATS.slice().sort((a,b)=>bad(r,b)-bad(r,a)).filter(c=>bad(r,c)>=40).sli
 if(!list.length)list=["今日うまくいったことを1つメモする","いつもの時間に寝て、この調子を保つ"];
 return `<section class="card"><h2>全体の評価</h2><p class="grade">${w}<span class="sub"> ${t} / 100</span></p><h3>おすすめのやること</h3><ul>${list.map(x=>`<li>${x}</li>`).join("")}</ul></section>`}
 
-function radar(r){const cx=180,cy=150,R=100,p=(i,v)=>{const a=Math.PI*(i/3-.5);return[cx+Math.cos(a)*R*v/100,cy+Math.sin(a)*R*v/100]};
+function radar(r,base){const cx=180,cy=150,R=100,p=(i,v)=>{const a=Math.PI*(i/3-.5);return[cx+Math.cos(a)*R*v/100,cy+Math.sin(a)*R*v/100]};
 const poly=f=>CATS.map((c,i)=>p(i,f(c)).join(",")).join(" ");
 let s='<svg viewBox="0 0 360 300" role="img" aria-label="今日の6指数のレーダーチャート">';
 [25,50,75,100].forEach(v=>s+=`<polygon points="${poly(()=>v)}" fill="none" style="stroke:var(--line)"/>`);
 CATS.forEach((c,i)=>{const e=p(i,100),l=p(i,127);s+=`<line x1="${cx}" y1="${cy}" x2="${e[0]}" y2="${e[1]}" style="stroke:var(--line)"/>
 <text x="${l[0]}" y="${l[1]}" text-anchor="middle" font-size="12">${c.n}<tspan x="${l[0]}" dy="15" font-weight="600" style="fill:var(--${c.k})">${r[c.k]}</tspan></text>`});
 s+=`<polygon points="${poly(c=>r[c.k])}" style="fill:var(--accent);stroke:var(--accent)" fill-opacity=".25" stroke-width="2"/>`;
+if(base)s+=`<polygon points="${poly(c=>base[c.k])}" fill="none" style="stroke:var(--sub)" stroke-width="1.5" stroke-dasharray="5 4"/>`;
 CATS.forEach((c,i)=>{const q=p(i,r[c.k]);s+=`<circle cx="${q[0]}" cy="${q[1]}" r="4" style="fill:var(--${c.k})"/>`});
 return s+"</svg>"}
 
@@ -471,10 +474,10 @@ next.onclick=()=>{if(i<LAST.length-1){i++;show()}else result(d)};show();scrollTo
 
 function result(d){nav(false);const r=view(d),ds=dates(),before=ds[ds.indexOf(d)-1],prev=before?view(before):null,t=total(r);
 pose=t>=65?"joy":t>=45?"nod":"think";
-app.innerHTML=warn()+report(d,r,prev)+`<section class="card"><h2>6つの指数</h2>${radar(r)}<p class="sub">0〜100。怒り・悲しさ・鬱度は低いほど穏やかです。</p>
+app.innerHTML=warn()+report(d,r,prev)+`<section class="card"><h2>6つの指数</h2>${radar(r,average(d))}<p class="sub">0〜100。怒り・悲しさ・鬱度は低いほど穏やかです。${average(d)?"点線は君の平均。":""}</p>
 ${CATS.map(c=>{const v=r[c.k],df=prev?v-prev[c.k]:null;return `<div class="item"><header><h3 style="color:var(--${c.k})">${c.n}</h3>
 <span class="num">${v}${df===null?"":`<small>前回比 ${df>0?"+":""}${df}</small>`}</span></header><p>${c.c[v<35?0:v<65?1:2]}</p></div>`}).join("")}
-</section>${ds.length>=3?trends(ds.filter(k=>k<=d&&dayNo(d)-dayNo(k)<30)):""}${care(d)}${extraCard(d)}${verdict(r)}${d===today()||d===yday()?'<button id="redo">この日の分を答え直す</button>':""}<button class="primary" id="toHist">これまでのグラフを見る</button>`;
+</section>${compare(d)}${ds.length>=3?trends(ds.filter(k=>k<=d&&dayNo(d)-dayNo(k)<30)):""}${care(d)}${extraCard(d)}${verdict(r)}${d===today()||d===yday()?'<button id="redo">この日の分を答え直す</button>':""}<button class="primary" id="toHist">これまでのグラフを見る</button>`;
 if(d===today()||d===yday())redo.onclick=()=>start(d);
 if(document.getElementById("more"))more.onclick=()=>resume(d);
 if(document.getElementById("melt"))melt.onclick=()=>finale(d);
@@ -518,14 +521,31 @@ if(g.length>1&&g[0][1]-g[g.length-1][1]>=10)list.push(`${"日月火水木金土"
 const next=ds.length<7?"7日分そろえば、指数どうしの関係も見えてくる。":ds.length<14?"14日分そろえば、曜日ごとの傾向も見えてくる。":"";
 return head+`<p class="sub">この期間の${ds.length}日分から</p><ul>${list.map(l=>`<li>${l}</li>`).join("")}</ul>${next?`<p class="sub">${next}</p>`:""}</section>`}
 
+/* ===== まとめグラフと平均との比較 ===== */
+const hidden_=new Set();
+function combined(ds){const W=340,H=220,x0=30,x1=330,y=v=>10+(100-v)*1.9,a=dayNo(ds[0]),b=dayNo(ds[ds.length-1]),x=d=>a===b?(x0+x1)/2:x0+(dayNo(d)-a)/(b-a)*(x1-x0);
+let s=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="6つの指数をまとめた推移グラフ">`;
+[0,25,50,75,100].forEach(v=>s+=`<line x1="${x0}" x2="${x1}" y1="${y(v)}" y2="${y(v)}" style="stroke:var(--line)"/><text x="${x0-6}" y="${y(v)+4}" text-anchor="end" font-size="10">${v}</text>`);
+CATS.filter(c=>!hidden_.has(c.k)).forEach(c=>{s+=`<polyline fill="none" stroke-width="2" stroke-linejoin="round" style="stroke:var(--${c.k})" points="${ds.map(d=>x(d)+","+y(view(d)[c.k])).join(" ")}"/>`;
+if(ds.length<=14)ds.forEach(d=>s+=`<circle cx="${x(d)}" cy="${y(view(d)[c.k])}" r="3" style="fill:var(--${c.k})"/>`)});
+s+=`<text x="${a===b?(x0+x1)/2:x0}" y="216" text-anchor="${a===b?"middle":"start"}" font-size="10">${md(ds[0])}</text>`;
+if(a!==b)s+=`<text x="${x1}" y="216" text-anchor="end" font-size="10">${md(ds[ds.length-1])}</text>`;
+return `<section class="card"><h2>まとめグラフ</h2>${s}</svg><div class="legend">${CATS.map(c=>`<button data-l="${c.k}" aria-pressed="${!hidden_.has(c.k)}" style="color:var(--${c.k})">● ${c.n}</button>`).join("")}</div><p class="sub">名前を押すと、その線を消したり戻したりできる。</p></section>`}
+/* その日を除いた、自分の記録の平均 */
+function average(d){const ds=dates().filter(k=>k!==d);if(!ds.length)return null;const o={n:ds.length};CATS.forEach(c=>o[c.k]=Math.round(avg(ds.map(k=>view(k)[c.k]))));return o}
+function compare(d){const m=average(d),r=view(d),head=`<section class="card"><h2>平均との比較</h2>`;
+if(!m)return head+`<p>2日分そろえば、君の平均と比べられる。</p></section>`;
+return head+`<p class="sub">${md(d)}と、ほかの${m.n}日の平均</p><table><tr><th>指数</th><th>${md(d)}</th><th>平均</th><th>差</th></tr>${CATS.map(c=>{const df=r[c.k]-m[c.k],mark=Math.abs(df)<5?["ほぼ同じ","var(--sub)"]:(df>0)===c.good?["良い","var(--luck)"]:["注意","var(--ang)"];
+return `<tr><td>${c.n}</td><td>${r[c.k]}</td><td>${m[c.k]}</td><td style="color:${mark[1]}">${df>0?"+":""}${df}<small> ${mark[0]}</small></td></tr>`}).join("")}</table></section>`}
 function history_(){nav(true);const all=dates(),ds=range?all.filter(d=>dayNo(today())-dayNo(d)<range):all;
 let h=warn()+`<div class="row">${[[7,"7日"],[30,"30日"],[0,"すべて"]].map(([v,n])=>`<button data-r="${v}" aria-pressed="${range===v}">${n}</button>`).join("")}</div>`;
 if(!ds.length)h+='<section class="card"><p>この期間の記録はまだありません。質問に答えると、ここに6つのグラフが育っていきます。</p></section>';
-else{h+=trends(ds)+CATS.map(c=>`<section class="card"><header style="display:flex;justify-content:space-between;gap:8px"><h3 style="color:var(--${c.k})">${c.n}</h3><span class="sub">平均 ${Math.round(ds.reduce((s,d)=>s+view(d)[c.k],0)/ds.length)}</span></header>${line(c,ds)}</section>`).join("");
+else{h+=combined(ds)+compare(ds[ds.length-1])+trends(ds)+CATS.map(c=>`<section class="card"><header style="display:flex;justify-content:space-between;gap:8px"><h3 style="color:var(--${c.k})">${c.n}</h3><span class="sub">平均 ${Math.round(ds.reduce((s,d)=>s+view(d)[c.k],0)/ds.length)}</span></header>${line(c,ds)}</section>`).join("");
 h+=`<section class="card"><h3>日ごとの結果</h3><div class="row">${ds.slice().reverse().map(d=>`<button data-d="${d}">${md(d)}</button>`).join("")}</div></section>`}
 h+=`<details class="card"><summary>記録のバックアップ・削除</summary><p class="sub">機種変更の前に文字列をコピーして、メモなどに保存してください。新しい端末では貼り付けて「読み込む」を押します。</p>
 <textarea id="box" aria-label="バックアップの文字列"></textarea><div class="row"><button id="exp">書き出してコピー</button><button id="imp">読み込む</button><button id="del">すべて削除</button></div><p id="msg" role="status"></p></details>`;
 app.innerHTML=h;
+app.querySelectorAll("[data-l]").forEach(b=>b.onclick=()=>{const k=b.dataset.l;hidden_.has(k)?hidden_.delete(k):hidden_.add(k);history_()});
 app.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>{range=+b.dataset.r;history_()});
 app.querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>result(b.dataset.d));
 exp.onclick=()=>{box.value=JSON.stringify(memory);const f=()=>{box.select();msg.textContent="選択した文字列をコピーしてください。"};
