@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>body{margin:0}[hidden]{display:none!important}</style>
+</head>
+<body>
+<title>あなたの気分記録サイト</title>
+<meta name="claude:search" content="毎日24問の5段階の質問に答えて、楽しさ・怒り・悲しさ・鬱度・運の良さ・リラックス度を記録する日本語の気分日記。今日の結果はレーダーチャート、続けた分は推移グラフで見られる。記録はこのブラウザに保存される。">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700&family=Noto+Sans+JP:wght@400;600&display=swap">
+<style>
+/* layout: 一列。ホーム → 1問ずつ → 結果(レーダー+ひとこと) → 推移(6枚の小グラフ) */
+:root{--bg:#f1f5f8;--card:#fff;--fg:#1f2b3a;--sub:#5a6879;--line:#d5dee7;--accent:#2f6690;--on:#fff;
+--joy:#b7791f;--ang:#c4453a;--sad:#3b6fc4;--dep:#6b5b95;--luck:#2e8b57;--rel:#16848c;
+--stage:#dde6ee;--head:"Zen Maru Gothic","Hiragino Maru Gothic ProN",sans-serif;--body:"Noto Sans JP","Hiragino Sans",sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#141b24;--card:#1d2632;--fg:#e8eef5;--sub:#a3b1c2;--line:#33404f;--accent:#7db5dd;--on:#10202c;
+--joy:#e8b055;--ang:#ef8076;--sad:#7ea6ec;--dep:#ab9bd6;--luck:#6cc592;--rel:#58c2c9;--stage:#8c9db1;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#141b24;--card:#1d2632;--fg:#e8eef5;--sub:#a3b1c2;--line:#33404f;--accent:#7db5dd;--on:#10202c;
+--joy:#e8b055;--ang:#ef8076;--sad:#7ea6ec;--dep:#ab9bd6;--luck:#6cc592;--rel:#58c2c9;--stage:#8c9db1;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--body);font-size:15px;line-height:1.7;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+main{max-width:600px;margin:0 auto;padding-block:20px 40px;display:flex;flex-direction:column;gap:16px}
+h1,h2,h3{font-family:var(--head);margin:0;line-height:1.4;text-wrap:balance}
+h1{font-size:22px}h2{font-size:18px}h3{font-size:15px}
+p{margin:0}.sub{color:var(--sub);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:12px;min-width:0}
+button{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px;cursor:pointer}
+button:focus-visible,textarea:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.primary{background:var(--accent);border-color:var(--accent);color:var(--on);font-family:var(--head);font-weight:700;font-size:17px;padding:14px}
+nav{display:flex;gap:8px}nav button{flex:1}
+[aria-pressed="true"]{border-color:var(--accent);box-shadow:inset 0 0 0 2px var(--accent)}
+.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden}.bar i{display:block;height:100%;background:var(--accent)}
+.q{font-family:var(--head);font-size:20px;font-weight:700;min-height:3.2em}
+.opts{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.opts button{font-family:var(--head);font-weight:700;font-size:20px;padding:12px 0}
+.ends{display:flex;justify-content:space-between;font-size:12px;color:var(--sub);margin-bottom:-6px}
+.stage{background:var(--stage);border-radius:12px;overflow:hidden}.stage svg{max-width:280px;margin:0 auto}
+.say{background:var(--bg);border-radius:12px;padding:10px 14px;min-height:5.4em;display:flex;align-items:center}
+.grade{font-family:var(--head);font-size:30px;font-weight:700}
+ul{margin:0;padding-left:1.3em}
+svg{display:block;width:100%;height:auto}svg text{fill:var(--sub);font-family:var(--body)}
+.item{border-top:1px solid var(--line);padding-top:10px}
+.item header{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.num{font-family:var(--head);font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
+.num small{font-size:12px;color:var(--sub);font-weight:500;margin-left:6px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+textarea{width:100%;min-height:90px;font-size:12px;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px}
+summary{cursor:pointer}
+</style>
+<main>
+<h1>あなたの気分記録サイト</h1>
+<nav><button id="navHome">今日の記録</button><button id="navHist">これまでのグラフ</button></nav>
+<div id="app" style="display:flex;flex-direction:column;gap:16px"></div>
+</main>
+<script>
+const CATS=[
+ {k:"joy",n:"楽しさ指数",good:true,c:["楽しいことが少なめの日でした。小さなお楽しみをひとつ用意してみませんか。","ほどよく楽しめた一日でした。良かった場面を思い出してみてください。","とても楽しい一日でしたね。何が良かったか覚えておくと役に立ちます。"]},
+ {k:"ang",n:"怒り指数",good:false,c:["心はおだやかでした。いい調子です。","少しイライラがあったようです。深呼吸や短い散歩で区切りをつけましょう。","怒りがたまっている日です。すぐ返事をせず、少し時間を置くのがおすすめです。"]},
+ {k:"sad",n:"悲しさ指数",good:false,c:["悲しい気持ちはほとんどありませんでした。","少し切ない気持ちがあったようです。温かい飲み物でひと息つきましょう。","悲しさが大きい日でした。無理に元気を出さず、信頼できる人に話してみてください。"]},
+ {k:"dep",n:"鬱度",good:false,c:["気力は保てています。この調子で睡眠と食事を大切に。","少しお疲れ気味かもしれません。今日は早めに休みましょう。","心がかなり疲れているようです。今日は予定を減らし、誰かに今の気持ちを伝えてみてください。"]},
+ {k:"luck",n:"運の良さ",good:true,c:["ついていない日だったかも。明日は切り替えていきましょう。","まずまずの運でした。小さなラッキーはありましたか。","ついている一日でした。感謝したい出来事を覚えておきましょう。"]},
+ {k:"rel",n:"リラックス度",good:true,c:["緊張が続いた一日のようです。寝る前に画面を離れて深呼吸を。","まあまあ落ち着けました。あと少し、ひとりの休憩時間を。","しっかりくつろげています。今の過ごし方が合っています。"]}
+];
+/* [質問, 指数, 低いときの返事, 中くらいの返事, 高いときの返事, 逆転] */
+const Q=[
+["今日、ちゃんと笑った？","joy","笑う場面は少なかったか。そういう日もある。","ぼちぼち笑えた。悪くないね。","よく笑ったんだ。それは大きい。"],
+["ムカッとくること、あった？","ang","平和だったんだね。何より。","少し引っかかった、くらいか。","それは腹も立つ。まず一呼吸しよう。"],
+["悲しい気分になった？","sad","そこは大丈夫そうだね。","ちょっと沈んだ瞬間があったんだね。","そうか。それはきつかったね。"],
+["何するのも面倒だった？","dep","動けてる。いい状態だよ。","少し腰が重い感じか。","面倒な日は、最低限で十分。"],
+["思いがけず、いいことあった？","luck","特になし、と。普通の日も大事。","小さいのはあったかな、という感じか。","おお、当たりの日だ。覚えておこう。"],
+["のんびりする時間、取れた？","rel","ずっと動いてたんだね。お疲れさま。","少しは休めたみたいだね。","ちゃんと休めてる。上出来。"],
+["夢中になれること、あった？","joy","今日は出番がなかったか。","少し乗れた時間があったんだね。","夢中になれたのはいい。時間を忘れるやつだ。"],
+["小さいことでイライラした？","ang","気持ちに余裕があるね。","多少はね。誰でもある。","余裕が削れてるかも。刺激を減らそう。"],
+["ちょっと泣きたくなった？","sad","涙の出番はなし、と。","少しこみ上げた感じかな。","泣いていいよ。こらえなくていい。"],
+["好きなことも、気が乗らなかった？","dep","好きなものを楽しめてる。大事なことだよ。","いつもほどではない、か。","気が乗らないのは、疲れの合図かもしれない。"],
+["物事、タイミングよく進んだ？","luck","噛み合わない日だったね。","まあ順調、というところ。","流れに乗れてたんだね。"],
+["体に力、入りっぱなしだった？","rel","力は抜けてるね。いい感じ。","少しこわばってるかも。肩を回そう。","ずいぶん力んでる。肩、下ろしていいよ。",true],
+["なんだかんだ、今日は楽しめた？","joy","楽しむ余裕はなかったか。明日に回そう。","そこそこ、だね。十分だと思う。","いい一日だったね。"],
+["誰かの言動に腹が立った？","ang","人間関係は穏やか、と。","ちょっと気になった程度かな。","それはもやもやするね。距離を置くのも手。"],
+["さみしいな、と思う時があった？","sad","さみしさは控えめだね。","ふとした時に来るやつだね。","さみしかったんだね。誰かに一言送るのもいい。"],
+["体、重かった？","dep","体は軽そうだね。","少し疲れが残ってるか。","重いんだね。今日は早く横になろう。"],
+["小さなラッキー、拾えた？","luck","今日は見当たらず。","ひとつくらいは拾えたかな。","拾えたね。そういうの、効くんだよ。"],
+["気持ち、落ち着いてた？","rel","ざわついてたんだね。","まあまあ安定、と。","落ち着いてる。いい状態。"],
+["明日もやりたいこと、見つかった？","joy","まだ見つからなくていいよ。","候補はある、くらいかな。","明日の楽しみがあるのは強い。"],
+["怒りを引きずった？","ang","切り替えが早いね。","少し残ってる感じか。","まだ熱が残ってる。書き出すと少し冷める。"],
+["思い出して胸がチクッとすることあった？","sad","今日は静かだったみたいだね。","少しだけ、ね。","痛むんだね。無理に忘れなくていい。"],
+["自分ダメだな、って思った？","dep","自分を責めずに済んだ。よかった。","少し反省モードかな。","そう思うほど疲れてるのかも。できたことも一つ数えよう。"],
+["ついてないな、ってこと多かった？","luck","そこまで悪くなかったね。","いくつかはあった、と。","そういう日だったんだ。あなたのせいとは限らないよ。",true],
+["不安や焦りでそわそわした？","rel","どっしりしてたね。","少し気が急いたかな。","そわそわしたね。長めに息を吐いてみよう。",true]
+];
+const KEY="kibun-log-v1",app=document.getElementById("app");
+let memory={},canSave=true,ans=[],step=0,day="",range=30;
+function load(){try{const d=JSON.parse(localStorage.getItem(KEY)||"{}");if(d&&typeof d==="object")memory=d}catch(e){canSave=false}return memory}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(memory));canSave=true}catch(e){canSave=false}}
+const today=(d=new Date())=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+const dayNo=s=>{const [y,m,d]=s.split("-").map(Number);return Date.UTC(y,m-1,d)/864e5};
+const md=s=>Number(s.slice(5,7))+"/"+Number(s.slice(8));
+function score(a){const r={};CATS.forEach(c=>{let s=0,n=0;Q.forEach((q,i)=>{if(q[1]===c.k){s+=q[5]?6-a[i]:a[i];n++}});r[c.k]=Math.round((s-n)/(n*4)*100)});return r}
+function valid(r){return r&&CATS.every(c=>typeof r[c.k]==="number"&&r[c.k]>=0&&r[c.k]<=100)}
+const dates=()=>Object.keys(memory).filter(k=>/^\d{4}-\d\d-\d\d$/.test(k)&&valid(memory[k])).sort();
+function streak(){let d=new Date(),n=0;if(!memory[today(d)])d.setDate(d.getDate()-1);while(memory[today(d)]){n++;d.setDate(d.getDate()-1)}return n}
+function nav(h){navHome.setAttribute("aria-pressed",!h);navHist.setAttribute("aria-pressed",h)}
+const warn=()=>canSave?"":'<p class="card">このブラウザでは保存ができません。プライベートモードを解除して開き直してください。</p>';
+
+/* 黒い人: [左ひじ,左手,右ひじ,右手,頭x,頭y,傾き] */
+const POSE={
+idle:[72,160,82,192,168,160,158,192,0,0,0],
+ask:[72,160,82,192,184,152,196,116,3,0,8],
+nod:[72,160,92,186,168,160,148,186,0,3,0],
+wave:[72,160,82,192,192,116,196,60,2,0,6],
+joy:[52,96,38,48,188,96,202,48,0,-6,0],
+pleased:[70,156,110,134,170,156,130,134,0,-2,5],
+angry:[46,146,86,174,194,146,154,174,0,4,0],
+cross:[66,158,148,142,174,158,92,148,0,0,-7],
+sad:[76,168,86,198,172,146,136,84,-4,12,-12],
+droop:[76,168,80,200,164,168,160,200,4,18,14],
+think:[90,172,148,160,170,162,136,98,-3,2,-10],
+relax:[44,84,94,54,196,84,146,54,0,0,6],
+tense:[84,156,114,132,156,156,126,132,0,6,0],
+lucky:[48,150,88,176,190,108,186,48,2,-4,8],
+shrug:[56,152,34,120,184,152,206,120,0,3,10]};
+const MOVE={joy:"bounce",lucky:"bounce",angry:"shake",tense:"shake",wave:"wave",relax:"sway",pleased:"clap",nod:"nod",sad:"sob"};
+const REACT={joy:["droop","nod","joy"],ang:["relax","cross","angry"],sad:["nod","think","sad"],dep:["pleased","shrug","droop"],luck:["shrug","nod","lucky"],rel:["tense","think","relax"]};
+let pose="idle",cur=POSE.idle.slice();
+const still=matchMedia("(prefers-reduced-motion: reduce)").matches;
+const stage=()=>'<div class="stage"><svg id="chr" viewBox="0 0 240 200" role="img" aria-label="質問する黒い人"></svg></div>';
+function draw(t){const el=document.getElementById("chr");
+if(el){const to=POSE[pose];cur=cur.map((v,i)=>v+(to[i]-v)*(still?1:.12));const p=cur.slice(),m=still?"":MOVE[pose];let bx=0,by=still?0:Math.sin(t/700)*1.5;
+if(m==="bounce")by-=Math.abs(Math.sin(t/220))*9;
+if(m==="shake")bx=Math.sin(t/45)*2;
+if(m==="sway")bx=Math.sin(t/650)*5;
+if(m==="wave")p[6]+=Math.sin(t/150)*14;
+if(m==="clap"){const c=Math.abs(Math.sin(t/160))*10;p[2]-=c;p[6]+=c}
+if(m==="nod")p[9]+=Math.max(0,Math.sin(t/230))*6;
+if(m==="sob")p[9]+=Math.sin(t/170)*2;
+const arm=(sx,ex,ey,hx,hy)=>{const d=`M${sx} 120L${ex} ${ey}L${hx} ${hy}`;return `<path d="${d}" fill="none" stroke-linecap="round" stroke-linejoin="round" style="stroke:var(--stage)" stroke-width="25"/><path d="${d}" fill="none" stroke="#111418" stroke-linecap="round" stroke-linejoin="round" stroke-width="19"/>`};
+el.innerHTML=`<g transform="translate(${bx} ${by})" fill="#111418"><path d="M74 215V136Q76 103 120 101Q164 103 166 136V215Z"/><ellipse cx="${120+p[8]}" cy="${64+p[9]}" rx="28" ry="32" transform="rotate(${p[10]} ${120+p[8]} ${96+p[9]})"/>${arm(88,p[0],p[1],p[2],p[3])}${arm(152,p[4],p[5],p[6],p[7])}</g>`}
+requestAnimationFrame(draw)}
+requestAnimationFrame(draw);
+
+function home(){nav(false);const t=today(),done=valid(memory[t]);pose="wave";
+app.innerHTML=warn()+`<section class="card">${stage()}<h2>${md(t)}、今日はどうだった？</h2><p>気楽に24問。1〜5で答えてくれれば、こちらでまとめるよ。</p>
+<p class="sub">記録した日数 ${dates().length}日 ／ 連続 ${streak()}日</p>
+<button class="primary" id="go">${done?"今日の分を答え直す":"話をはじめる"}</button>${done?'<button id="see">今日の結果を見る</button>':""}</section>
+<p class="sub">記録はこの端末のブラウザだけに保存されます。日々のふり返り用で、医学的な診断ではありません。</p>`;
+go.onclick=()=>{ans=[];step=0;day=today();question()};if(done)see.onclick=()=>result(t)}
+
+function question(){nav(false);const q=Q[step];
+app.innerHTML=`<section class="card"><p class="sub">質問 ${step+1} / ${Q.length}</p><div class="bar"><i style="width:${step/Q.length*100}%"></i></div>
+${stage()}<p class="say q" id="say" aria-live="polite">${q[0]}</p>
+<div class="ends"><span>当てはまらない</span><span>当てはまる</span></div>
+<div class="opts">${[1,2,3,4,5].map(v=>`<button data-v="${v}" aria-pressed="false">${v}</button>`).join("")}</div>
+<button class="primary" id="next" hidden>${step<Q.length-1?"次の質問へ":"結果を見る"}</button>
+<button id="back">${step?"前の質問へ":"やめる"}</button></section>`;
+const reply=v=>{ans[step]=v;const lv=n=>n<3?0:n>3?2:1;
+ pose=REACT[q[1]][lv(q[5]?6-v:v)];say.textContent=q[2+lv(v)];next.hidden=false;
+ app.querySelectorAll("[data-v]").forEach(b=>b.setAttribute("aria-pressed",+b.dataset.v===v))};
+app.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>reply(+b.dataset.v));
+pose="ask";if(ans[step])reply(ans[step]);
+next.onclick=()=>{step++;if(step<Q.length)question();else{load();memory[day]={...score(ans),a:ans};save();result(day)}};
+back.onclick=()=>{if(step){step--;question()}else home()}}
+
+const total=r=>Math.round((r.joy+r.luck+r.rel+300-r.ang-r.sad-r.dep)/6);
+const TODO={joy:"好きな曲を1曲、ちゃんと聴く",ang:"イライラしたことを紙に書いて、閉じる",sad:"温かいものを飲んで、気を許せる人に一言送る",dep:"予定をひとつ減らして、早めに布団に入る",luck:"今日あった「まあ良かったこと」を1つメモする",rel:"4秒吸って8秒吐く呼吸を5回"};
+const bad=(r,c)=>c.good?100-r[c.k]:r[c.k];
+function report(d,r,prev){const t=total(r),good=CATS.filter(c=>bad(r,c)<=35).map(c=>c.n),hard=CATS.filter(c=>bad(r,c)>=60).map(c=>c.n);
+let s=t>=70?"全体として、調子のいい一日だったみたいだ。":t>=45?"全体として、山も谷もほどほどの一日だったね。":"全体として、なかなか消耗する一日だったようだ。";
+if(good.length)s+=`良い状態だったのは「${good.join("」「")}」。`;
+if(hard.length)s+=`気になるのは「${hard.join("」「")}」。`;else s+="大きく崩れている項目はないよ。";
+if(prev){const df=t-total(prev);s+=df>=8?"前回よりも持ち直している。":df<=-8?"前回より少し下がっている。無理はしないで。":"前回とあまり変わらないペースだ。"}
+return `<section class="card">${stage()}<h2>${md(d)}のレポート</h2><p>${s}</p></section>`}
+function verdict(r){const t=total(r);
+const w=t>=80?"とても良い":t>=65?"良い":t>=45?"ふつう":t>=30?"お疲れ気味":"休養優先";
+let list=CATS.slice().sort((a,b)=>bad(r,b)-bad(r,a)).filter(c=>bad(r,c)>=40).slice(0,3).map(c=>TODO[c.k]);
+if(!list.length)list=["今日うまくいったことを1つメモする","いつもの時間に寝て、この調子を保つ"];
+return `<section class="card"><h2>全体の評価</h2><p class="grade">${w}<span class="sub"> ${t} / 100</span></p><h3>おすすめのやること</h3><ul>${list.map(x=>`<li>${x}</li>`).join("")}</ul></section>`}
+
+function radar(r){const cx=180,cy=150,R=100,p=(i,v)=>{const a=Math.PI*(i/3-.5);return[cx+Math.cos(a)*R*v/100,cy+Math.sin(a)*R*v/100]};
+const poly=f=>CATS.map((c,i)=>p(i,f(c)).join(",")).join(" ");
+let s='<svg viewBox="0 0 360 300" role="img" aria-label="今日の6指数のレーダーチャート">';
+[25,50,75,100].forEach(v=>s+=`<polygon points="${poly(()=>v)}" fill="none" style="stroke:var(--line)"/>`);
+CATS.forEach((c,i)=>{const e=p(i,100),l=p(i,127);s+=`<line x1="${cx}" y1="${cy}" x2="${e[0]}" y2="${e[1]}" style="stroke:var(--line)"/>
+<text x="${l[0]}" y="${l[1]}" text-anchor="middle" font-size="12">${c.n}<tspan x="${l[0]}" dy="15" font-weight="600" style="fill:var(--${c.k})">${r[c.k]}</tspan></text>`});
+s+=`<polygon points="${poly(c=>r[c.k])}" style="fill:var(--accent);stroke:var(--accent)" fill-opacity=".25" stroke-width="2"/>`;
+CATS.forEach((c,i)=>{const q=p(i,r[c.k]);s+=`<circle cx="${q[0]}" cy="${q[1]}" r="4" style="fill:var(--${c.k})"/>`});
+return s+"</svg>"}
+
+function result(d){nav(false);const r=memory[d],ds=dates(),prev=memory[ds[ds.indexOf(d)-1]],t=total(r);
+pose=t>=65?"joy":t>=45?"nod":"think";
+app.innerHTML=warn()+report(d,r,prev)+`<section class="card"><h2>6つの指数</h2>${radar(r)}<p class="sub">0〜100。怒り・悲しさ・鬱度は低いほど穏やかです。</p>
+${CATS.map(c=>{const v=r[c.k],df=prev?v-prev[c.k]:null;return `<div class="item"><header><h3 style="color:var(--${c.k})">${c.n}</h3>
+<span class="num">${v}${df===null?"":`<small>前回比 ${df>0?"+":""}${df}</small>`}</span></header><p>${c.c[v<35?0:v<65?1:2]}</p></div>`}).join("")}
+</section>${ds.length>=3?trends(ds.filter(k=>k<=d&&dayNo(d)-dayNo(k)<30)):""}${care(d)}${verdict(r)}<button class="primary" id="toHist">これまでのグラフを見る</button>`;
+toHist.onclick=history_;scrollTo(0,0)}
+
+function care(d){const ds=dates(),i=ds.indexOf(d),last=ds.slice(Math.max(0,i-2),i+1);
+const long=last.length===3&&last.every(k=>memory[k].dep>=65);
+if(memory[d].dep<75&&!long)return "";
+return `<section class="card"><h3>つらさが続くときは</h3><p>ひとりで抱えなくて大丈夫です。身近な人や、心療内科などの専門家に相談してください。電話なら「よりそいホットライン」0120-279-338（24時間・無料）があります。今すぐ危険を感じるときは119番へ。</p></section>`}
+
+function line(c,ds){const W=340,H=110,x0=30,x1=330,y=v=>10+(100-v)*.8,a=dayNo(ds[0]),b=dayNo(ds[ds.length-1]),x=d=>a===b?(x0+x1)/2:x0+(dayNo(d)-a)/(b-a)*(x1-x0);
+let s=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${c.n}の推移">`;
+[0,50,100].forEach(v=>s+=`<line x1="${x0}" x2="${x1}" y1="${y(v)}" y2="${y(v)}" style="stroke:var(--line)"/><text x="${x0-6}" y="${y(v)+4}" text-anchor="end" font-size="10">${v}</text>`);
+s+=`<polyline fill="none" stroke-width="2" style="stroke:var(--${c.k})" points="${ds.map(d=>x(d)+","+y(memory[d][c.k])).join(" ")}"/>`;
+ds.forEach(d=>s+=`<circle cx="${x(d)}" cy="${y(memory[d][c.k])}" r="${ds.length>45?2:3.5}" style="fill:var(--${c.k})"><title>${md(d)}：${memory[d][c.k]}</title></circle>`);
+s+=`<text x="${a===b?(x0+x1)/2:x0}" y="106" text-anchor="${a===b?"middle":"start"}" font-size="10">${md(ds[0])}</text>`;
+if(a!==b)s+=`<text x="${x1}" y="106" text-anchor="end" font-size="10">${md(ds[ds.length-1])}</text>`;
+return s+"</svg>"}
+
+const avg=a=>a.reduce((s,v)=>s+v,0)/a.length;
+function corr(a,b){const x=avg(a),y=avg(b);let n=0,p=0,q=0;a.forEach((v,i)=>{n+=(v-x)*(b[i]-y);p+=(v-x)**2;q+=(b[i]-y)**2});return p&&q?n/Math.sqrt(p*q):0}
+function trends(ds){const head='<section class="card"><h2>最近の傾向</h2>';
+if(ds.length<3)return head+`<p>あと${3-ds.length}日分の記録がこの期間にあると、傾向が出るよ。</p></section>`;
+const v=k=>ds.map(d=>memory[d][k]),t=ds.map(d=>total(memory[d])),x=ds.map(dayNo),span=x[x.length-1]-x[0];
+/* 期間の最初から最後までで、直線的に何点動いたか */
+const move=a=>{const mx=avg(x),my=avg(a);let n=0,m=0;x.forEach((d,i)=>{n+=(d-mx)*(a[i]-my);m+=(d-mx)**2});return m?n/m*span:0};
+const list=[],tm=move(t);
+list.push(tm>=8?"総合点は、じわじわ上向いている。":tm<=-8?"総合点は、少しずつ下がってきている。休む時間を意識してみて。":"総合点は、大きく変わらず推移している。");
+CATS.forEach(c=>{const m=move(v(c.k));if(Math.abs(m)>=12)list.push(`${c.n}は${m>0?"上がって":"下がって"}きている（${(m>0)===c.good?"いい流れ":"少し注意"}）。`)});
+const wave=CATS.map(c=>{const a=v(c.k),m=avg(a);return [c.n,Math.sqrt(avg(a.map(n=>(n-m)**2)))]}).sort((a,b)=>b[1]-a[1])[0];
+list.push(wave[1]>=18?`日によって波が大きいのは「${wave[0]}」。`:"どの指数も、波は小さめで安定している。");
+const best=t.indexOf(Math.max(...t)),worst=t.indexOf(Math.min(...t));
+if(t[best]!==t[worst])list.push(`一番調子がよかったのは${md(ds[best])}（${t[best]}点）、しんどかったのは${md(ds[worst])}（${t[worst]}点）。`);
+if(ds.length>=7){let top=null;CATS.forEach((a,i)=>CATS.slice(i+1).forEach(b=>{const r=corr(v(a.k),v(b.k));if(!top||Math.abs(r)>Math.abs(top.r))top={a,b,r}}));
+if(Math.abs(top.r)>=.6)list.push(`「${top.a.n}」が高い日は、「${top.b.n}」が${top.r>0?"高く":"低く"}なりやすいみたいだ。`)}
+if(ds.length>=14){const w=[[],[],[],[],[],[],[]];ds.forEach((d,i)=>w[new Date(dayNo(d)*864e5).getUTCDay()].push(t[i]));
+const g=w.map((a,i)=>a.length>=2?[i,avg(a)]:null).filter(Boolean).sort((a,b)=>b[1]-a[1]);
+if(g.length>1&&g[0][1]-g[g.length-1][1]>=10)list.push(`${"日月火水木金土"[g[0][0]]}曜は調子がよく、${"日月火水木金土"[g[g.length-1][0]]}曜は下がりやすい傾向。`)}
+const next=ds.length<7?"7日分たまると、指数どうしの関係も見えてくるよ。":ds.length<14?"14日分たまると、曜日ごとの傾向も見えてくるよ。":"";
+return head+`<p class="sub">この期間の${ds.length}日分から</p><ul>${list.map(l=>`<li>${l}</li>`).join("")}</ul>${next?`<p class="sub">${next}</p>`:""}</section>`}
+
+function history_(){nav(true);const all=dates(),ds=range?all.filter(d=>dayNo(today())-dayNo(d)<range):all;
+let h=warn()+`<div class="row">${[[7,"7日"],[30,"30日"],[0,"すべて"]].map(([v,n])=>`<button data-r="${v}" aria-pressed="${range===v}">${n}</button>`).join("")}</div>`;
+if(!ds.length)h+='<section class="card"><p>この期間の記録はまだありません。質問に答えると、ここに6つのグラフが育っていきます。</p></section>';
+else{h+=trends(ds)+CATS.map(c=>`<section class="card"><header style="display:flex;justify-content:space-between;gap:8px"><h3 style="color:var(--${c.k})">${c.n}</h3><span class="sub">平均 ${Math.round(ds.reduce((s,d)=>s+memory[d][c.k],0)/ds.length)}</span></header>${line(c,ds)}</section>`).join("");
+h+=`<section class="card"><h3>日ごとの結果</h3><div class="row">${ds.slice().reverse().map(d=>`<button data-d="${d}">${md(d)}</button>`).join("")}</div></section>`}
+h+=`<details class="card"><summary>記録のバックアップ・削除</summary><p class="sub">機種変更の前に文字列をコピーして、メモなどに保存してください。新しい端末では貼り付けて「読み込む」を押します。</p>
+<textarea id="box" aria-label="バックアップの文字列"></textarea><div class="row"><button id="exp">書き出してコピー</button><button id="imp">読み込む</button><button id="del">すべて削除</button></div><p id="msg" role="status"></p></details>`;
+app.innerHTML=h;
+app.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>{range=+b.dataset.r;history_()});
+app.querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>result(b.dataset.d));
+exp.onclick=()=>{box.value=JSON.stringify(memory);const f=()=>{box.select();msg.textContent="選択した文字列をコピーしてください。"};
+ try{navigator.clipboard.writeText(box.value).then(()=>msg.textContent="コピーしました。",f)}catch(e){f()}};
+imp.onclick=()=>{try{const d=JSON.parse(box.value);let n=0;for(const k in d)if(/^\d{4}-\d\d-\d\d$/.test(k)&&valid(d[k])){const o={};CATS.forEach(c=>o[c.k]=Math.round(d[k][c.k]));if(Array.isArray(d[k].a))o.a=d[k].a.map(Number);memory[k]=o;n++}
+ if(!n)throw 0;save();history_();app.querySelector("details").open=true;msg.textContent=n+"日分を読み込みました。"}catch(e){msg.textContent="読み込めませんでした。書き出した文字列をそのまま貼り付けてください。"}};
+let sure=false;del.onclick=()=>{if(!sure){sure=true;del.textContent="本当に削除する";return}memory={};save();history_()}}
+
+navHome.onclick=()=>{load();home()};navHist.onclick=()=>{load();history_()};
+load();home();
+</script>
+
+</body>
+</html>
