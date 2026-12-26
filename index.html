@@ -45,7 +45,7 @@ svg{display:block;width:100%;height:auto}svg text{fill:var(--sub);font-family:va
 .item header{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .num{font-family:var(--head);font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
 .num small{font-size:12px;color:var(--sub);font-weight:500;margin-left:6px}
-.row{display:flex;gap:8px;flex-wrap:wrap}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row button{white-space:nowrap}
 button:disabled{opacity:.4;cursor:default}
 textarea{width:100%;min-height:90px;font-size:12px;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px}
 summary{cursor:pointer}
@@ -236,14 +236,57 @@ ${stage()}<div class="say" style="display:block;min-height:7em" aria-live="polit
 <div class="row"><button id="back"${i?"":" hidden"}>前の質問へ</button><button id="quit">ここで終える</button></div></section>`;
 app.querySelectorAll("[data-v]").forEach(b=>b.onclick=e=>{if(e.detail>1)return;const v=+b.dataset.v;load();if(!memory[d])return home();
 (memory[d].x=memory[d].x||{})[i]=v;save();timed(i);const e2=q[2]?6-v:v,lv=n=>n<3?0:n>3?2:1;pose=REACT[q[1]][lv(e2)];
-const go_on=()=>{if(exCount(d)>=EX.length)return finale(d);
+const go_on=()=>{if(exCount(d)>=EX.length)return guess(d,()=>finale(d));
 let next=i+1;while(next<EX.length&&memory[d].x[next])next++;
 if(next>=EX.length){next=0;while(memory[d].x[next])next++}
 extra(d,next,XR[q[1]][lv(v)])};
 if(tooFast())check(go_on,run=>{load();run.forEach(j=>delete memory[d].x[j]);save();extra(d,run[0],"じゃあ、ゆっくりいこう。")});else go_on()});
 shownAt=performance.now();
-back.onclick=()=>{fast=[];extra(d,i-1)};quit.onclick=()=>result(d)}
+back.onclick=()=>{fast=[];extra(d,i-1)};quit.onclick=()=>exCount(d)>=10?guess(d,()=>result(d)):result(d)}
 function resume(d){const x=memory[d].x||{};let i=0;while(x[i])i++;fast=[];trust=false;pose="ask";extra(d,i)}
+/* 追加質問の回答から予想する。回答は保存せず、点数やレポートにも使わない。
+   keys: 参考にする追加質問の一部（先頭が-なら逆向き） */
+const GUESS=[
+{keys:["体を動かして","乗り物や信号","外の空気","会いたい人","いい出会いや再会"],
+ hi:["外を歩いた感じがする。今日はどこかに出かけたのかな？","やっぱり。外の空気、いい切り替えになるよね。おかえり。","外れか。家の中でも、ちゃんと動いてたんだね。"],
+ lo:["今日は静かめの気配。家にいたのかな？","そっか。家で過ごす日も、ちゃんと大事な一日だよ。","外には出てたんだ。特に何もない外出も、たまにはあるよね。"]},
+{keys:["誰かとの会話","「ありがとう」","会いたい人","安心して話せる","親切にしてもらえた"],
+ hi:["人のあったかさを感じる回答だった。誰かといい時間を過ごした？","いいね。その人との時間、大事にしてね。","違ったか。それでも、心があたたまる何かがあったんだね。"],
+ lo:["今日は、ひとりの時間が多かったのかな？","ひとりもいいよね。話したくなったら、誰かに一言送ってみて。","人とは一緒だったんだ。いても静かな日って、あるよね。"]},
+{keys:["おいしいもの","ゆっくり味わって食事"],
+ hi:["食事の回答がよさそうだった。何かおいしいものを食べた？","当たった。おいしいは正義だね。","外れ。でも食事を楽しめてたなら何より。"],
+ lo:["今日のごはん、ばたばた済ませた感じ？","そういう日もあるよ。次はあったかいものをゆっくりね。","ちゃんと食べてたんだ。それなら安心。"]},
+{keys:["予定を邪魔","待たされて","時間に追われて","-急かされず"],
+ hi:["せわしない気配がする。今日は忙しかった？","お疲れさま。ここからは急がなくていいよ。","忙しさじゃないのか。落ち着かない理由は、無理に探さなくていいよ。"],
+ lo:["自分のペースで過ごせた日、だったのかな？","いい日だ。そのペース、覚えておきたいね。","忙しかったのに崩れなかったんだ。それはすごい。"]},
+{keys:["朝、起き上がる","寝つけないか","頭がぼんやり","横になっていたい","-ぐっすり眠れた"],
+ hi:["眠気や疲れが見える。もしかして寝不足？","やっぱり。今夜は少しだけ早めに、目を閉じよう。","眠れてはいるんだね。それでも疲れる日はあるよ。"],
+ lo:["すっきりした回答だった。よく眠れた日？","いい睡眠は強い。今夜もその調子で。","眠りは別として、元気でいられたんだね。"]},
+{keys:["推し","いい音楽","何か作ったり","くじやゲーム"],
+ hi:["楽しそうな気配。好きなことに時間を使えた？","よかった。好きなものの話、今度も聞かせて。","違ったか。じゃあ、ふとした楽しみがあったのかもね。"],
+ lo:["今日は趣味はおあずけだった？","そっか。時間ができたら、ひとつだけ楽しもう。","触れてはいたんだ。気分が乗らない日もあるよね。"]},
+{keys:["言い方がきつい","話を聞いてもらえなかった","理不尽","比べられて","約束を軽く"],
+ hi:["少し聞きにくいけど。誰かと何かあった？","そっか。あなたが引っかかったことは、ちゃんと本物だよ。","人じゃないのか。それなら、出来事に疲れたのかもね。"]},
+{keys:["達成感","予定が思ったより","自分から何か","-集中が続かなかった"],
+ hi:["手応えのある回答だった。何かやりとげた日？","おお、おめでとう。ちゃんと自分をねぎらってね。","大きなことじゃなくても、進んだ日だったんだと思う。"]}
+];
+function guesses(d){const x=(memory[d]||{}).x||{};const out=[];
+GUESS.forEach(g=>{const v=[];g.keys.forEach(k=>{const rev=k[0]==="-",key=rev?k.slice(1):k,i=EX.findIndex(q=>q[0].includes(key));if(x[i])v.push(rev?6-x[i]:x[i])});
+if(v.length<2)return;const m=avg(v),set=m>=3.5?g.hi:m<=2.5?g.lo:null;if(set)out.push([Math.abs(m-3),set])});
+const top=out.sort((a,b)=>b[0]-a[0]).slice(0,4).map(o=>o[1]);
+return top.length?top:[["どれもほどほどだった。今日は、いつも通りの一日だったのかな？","いつも通りって、実はいいことだよ。","何かあった日なんだね。言葉にしなくても大丈夫。"]]}
+function guess(d,done){nav(false);day=d;const list=guesses(d);let i=0;
+const ask=()=>{const g=list[i];pose="ask";
+app.innerHTML=`<section class="card"><p class="sub">ここからは予想タイム ${i+1} / ${list.length}（レポートには含めないよ）</p>${stage()}
+<p class="say q" id="say" aria-live="polite">${words(g[0])}</p>
+<div class="row" id="choices">${["うん","ちがう","答えたくない"].map((n,k)=>`<button data-g="${k}" style="flex:1">${n}</button>`).join("")}</div>
+<button class="primary" id="next" hidden>${i<list.length-1?"次の予想へ":"おわる"}</button></section>`;
+app.querySelectorAll("[data-g]").forEach(b=>b.onclick=()=>{const k=+b.dataset.g;
+ say.textContent=words(k===0?g[1]:k===1?g[2]:"うん、言わなくていいよ。聞かせたくなった時だけで十分。");
+ pose=["joy","shrug","nod"][k];choices.hidden=true;next.hidden=false});
+next.onclick=e=>{if(e.detail>1)return;i++;if(i<list.length)ask();else done()};scrollTo(0,0)};
+ask()}
+
 /* 100問完走の特別セリフ */
 const LAST=["……え、ほんとに最後まで来たの？","100問も、自分のこと話してくれたんだ。","ちゃんと全部聞いてたよ。笑ったことも、しんどかったことも。","ここまで付き合ってくれる君、正直ずるいと思う。……嬉しくなるだろ。","えらかったね。","あとはもう何も頑張らなくていい。あったかくして、ゆっくりおやすみ。"];
 function finale(d){nav(false);let i=0;
