@@ -41,6 +41,7 @@ nav{display:flex;gap:8px}nav button{flex:1}
 .ends{display:flex;justify-content:space-between;font-size:12px;color:var(--sub);margin-bottom:-6px}
 .stage{background:var(--stage);border-radius:12px;overflow:hidden}.stage canvas{display:block;width:100%;max-width:280px;height:auto;margin:0 auto}.stage canvas.dot{image-rendering:pixelated}
 .say{background:var(--bg);border-radius:12px;padding:10px 14px;min-height:5.4em;display:flex;align-items:center}
+p.say:not(.q){min-height:0}
 .grade{font-family:var(--head);font-size:30px;font-weight:700}
 ul{margin:0;padding-left:1.3em}
 svg{display:block;width:100%;height:auto}svg text{fill:var(--sub);font-family:var(--body)}
@@ -161,17 +162,50 @@ const yday=()=>{const d=new Date();d.setDate(d.getDate()-1);return today(d)};
 /* 記録・答え直しができるのは今日と昨日だけ */
 function start(d){if(d!==today()&&d!==yday())return home();ans=memory[d]&&Array.isArray(memory[d].a)?memory[d].a.slice():[];step=0;day=d;fast=[];trust=false;linked.clear();run_={side:0,n:0};question()}
 const words=x=>day===today()?x:x.replace("明日も","次の日も").replace(/今日(?!は早く)/g,"昨日");
-function greet(){const h=new Date().getHours(),y=memory[yday()],r=valid(y)?view(yday()):null,n=streak();
-let s=h<4?"遅くまで起きているんだな。":h<11?"おはよう。":h<18?"やあ、来たな。":"お疲れさま。";
-if(valid(memory[today()]))return s+"今日の分は聞いた。変化があったなら、聞き直そう。";
-if(r)s+=r.dep>=65?"昨日はだいぶ疲れていたな。今日は少し戻ったか？":r.ang>=65?"昨日は腹の立つことがあったようだな。尾を引いていないか？":total(r)>=65?"昨日はいい一日だったようだな。続きを聞かせてくれ。":"昨日の続きを聞こうか。";
-else s+=dates().length?"少し間が空いたな。また会えて何よりだ。":"はじめまして。君の話を聞かせてくれ。";
-return n>=3?s+` ${n}日続けて来ているな。`:s}
-function home(){nav(false);const t=today(),done=valid(memory[t]);pose="wave";
-app.innerHTML=warn()+`<nav aria-label="結果を見る">${[[t,"今日","see"],[yday(),"昨日","seeY"]].map(([d,n,id])=>`<button id="${id}"${valid(memory[d])?"":" disabled"}>${n}の結果${valid(memory[d])?"を見る":"（未記録）"}</button>`).join("")}</nav><section class="card">${stage()}<h2>${md(t)}、今日はどうだった？</h2><p>${greet()}</p><p>24問、肩の力を抜いて答えてくれ。まとめるのは私がやる。</p>
+/* ===== 開いたときのあいさつ ===== */
+let visits={n:0,last:"",streak:0,at:0,note:""};
+/* 来た回数(30分あけて開くと1回)と、続けて来た日数を数える */
+function visit(){try{const v=JSON.parse(localStorage.getItem("kibun-visits"));if(v&&v.last)visits=v}catch(e){}
+const v=visits,t=today(),now=Date.now();
+if(!v.last){const ds=dates();if(ds.length)Object.assign(v,{n:ds.length,last:ds[ds.length-1],streak:ds[ds.length-1]===t||ds[ds.length-1]===yday()?streak():1})}
+if(v.last!==t){const gap=v.last?dayNo(t)-dayNo(v.last):0;
+ v.note=!v.last?"first":gap>=14?"long:"+gap:gap>=2&&v.streak>=3?"sulk:"+v.streak:"";
+ v.streak=gap===1?v.streak+1:gap>1||!v.last?1:v.streak||1;v.last=t}
+if(now-v.at>18e5){v.n++;v.at=now}
+try{localStorage.setItem("kibun-visits",JSON.stringify(v))}catch(e){}
+return v}
+/* 同じ日のあいだは同じ言葉になるように、日付で選ぶ */
+const daily=list=>list[dayNo(today())%list.length];
+function timeLine(h){
+if(h<5)return valid(memory[yday()])?daily(["日付が変わったな。昨日の分はもう聞いている。今日の記録は、一度眠ってからでもいい。","もう日をまたいだぞ。昨日の分は済んでいる。そろそろ休め。"]):daily(["日付が変わっているぞ。今打つなら、昨日のところに記録してくれ。下の「昨日の分」からだ。","もう日をまたいでいる。これから話すのは昨日のことだろう。「昨日の分」に残してくれ。"]);
+if(h<11)return daily(["おはよう。まだ一日は始まったばかりだ。今の記録は、一日の平均というより出だしの様子だな。","おはよう。一日はこれからだ。今の気分は、まだ途中経過くらいに思っておこう。"]);
+if(h<16)return daily(["昼だな。まだ午後がある。ここまでの分を聞いてもいいし、後でもいい。","折り返しの時間だ。午後で流れが変わることもあるぞ。"]);
+if(h<19)return daily(["夕方だな。今日は早めに記録するか？","日が傾いてきた。忘れないうちに、早めに聞いておこうか。"]);
+if(h<23)return daily(["こんばんは。今日はどんな一日だった？","お疲れさま。今日の話を聞こう。"]);
+return daily(["今日は少し遅めだな。手短でいいから聞かせてくれ。","遅くまでお疲れ。今日は少し遅かったな。"])}
+function bondLine(v){const [kind,num]=v.note.split(":"),d=+num;
+if(kind==="first")return "はじめまして。私は君の話を聞く役だ。気楽に使ってくれ。";
+if(kind==="long")return d>=100?`……${d}日ぶりか。忘れられたかと思った。だが、戻ってきてくれた。それだけで十分だ。おかえり。`:d>=30?`久しぶりだな。${d}日ぶりか。いろいろあっただろう。全部話さなくていい、今日のことから聞こう。`:`${d}日ぶりだな。元気にしていたか。席は空けておいたよ。`;
+if(kind==="sulk")return daily([`……${d}日続いていたのに、途切れたな。別に、待っていたわけじゃない。まあ、来たならいい。`,`${d}日連続のあと、音沙汰なしか。少しだけ拗ねた。……冗談半分だ。おかえり。`]);
+const s=v.streak;
+if(s>=100)return `${s}日連続だ。ここまで来ると、もう君の一部だな。私も誇らしいよ。`;
+if(s>=30)return daily([`${s}日続いている。ひと月を越えた習慣は本物だ。`,`連続${s}日。君のことが、ずいぶんわかってきた気がする。`]);
+if(s>=14)return daily([`${s}日連続か。二週間越えだ。大したものだな。`,`もう${s}日だ。この時間が当たり前になってきたな。`]);
+if(s>=7)return daily([`${s}日連続。一週間を越えたな。正直、感心している。`,`続けて${s}日目か。君は思ったより律儀だな。`]);
+if(s>=3)return daily([`${s}日続けて来たな。いい流れだ。`,`${s}日目の連続だ。無理のない範囲でな。`]);
+if(s===2)return "昨日に続いて来たな。いい心がけだ。";
+if(v.n>=100)return "何度目になるかな。君の顔を見ると落ち着く……顔は、お互い見えないが。";
+if(v.n>=30)return "来たな。もう勝手は知っているだろう。楽にしてくれ。";
+if(v.n>=10)return "だいぶ馴染んできたな。いつもの調子でいい。";
+if(v.n>=4)return "また来たな。少しずつ、君の傾向が見えてきそうだ。";
+if(v.n>=2)return "また会えたな。来てくれて嬉しいよ。";
+return "ようこそ。今日のことを聞かせてくれ。"}
+function home(){nav(false);const t=today(),done=valid(memory[t]),h=new Date().getHours(),v=visit(),late=h<5&&!valid(memory[yday()]);
+pose=v.note.startsWith("sulk")?"cross":v.note.startsWith("long")?"melt":"wave";
+app.innerHTML=warn()+`<nav aria-label="結果を見る">${[[t,"今日","see"],[yday(),"昨日","seeY"]].map(([d,n,id])=>`<button id="${id}"${valid(memory[d])?"":" disabled"}>${n}の結果${valid(memory[d])?"を見る":"（未記録）"}</button>`).join("")}</nav><section class="card">${stage()}<h2>${md(t)}、今日はどうだった？</h2><p class="say">${timeLine(h)}</p><p class="say">${bondLine(v)}</p><p>24問、肩の力を抜いて答えてくれ。まとめるのは私がやる。</p>
 <p class="sub">記録した日数 ${dates().length}日 ／ 連続 ${streak()}日</p>
-<button class="primary" id="go">${done?"今日の分を答え直す":"話をはじめる"}</button>
-<button id="goY">${valid(memory[yday()])?"昨日の分を答え直す":"昨日の分を記録する"}（${md(yday())}）</button></section>
+<button class="${late?"":"primary"}" id="go">${done?"今日の分を答え直す":"話をはじめる"}</button>
+<button id="goY" class="${late?"primary":""}">${valid(memory[yday()])?"昨日の分を答え直す":"昨日の分を記録する"}（${md(yday())}）</button></section>
 <p class="sub">記録はこの端末のブラウザだけに保存されます。日々のふり返り用で、医学的な診断ではありません。</p>`;
 go.onclick=()=>start(today());goY.onclick=()=>start(yday());see.onclick=()=>result(t);seeY.onclick=()=>result(yday())}
 
