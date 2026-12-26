@@ -140,22 +140,27 @@ el.innerHTML=`<g transform="translate(${bx} ${by})" fill="#111418"><path d="M74 
 requestAnimationFrame(draw)}
 requestAnimationFrame(draw);
 
+const yday=()=>{const d=new Date();d.setDate(d.getDate()-1);return today(d)};
+/* 記録・答え直しができるのは今日と昨日だけ */
+function start(d){if(d!==today()&&d!==yday())return home();ans=memory[d]&&Array.isArray(memory[d].a)?memory[d].a.slice():[];step=0;day=d;question()}
+const words=x=>day===today()?x:x.replace("明日も","次の日も").replace(/今日(?!は早く)/g,"昨日");
 function home(){nav(false);const t=today(),done=valid(memory[t]);pose="wave";
 app.innerHTML=warn()+`<section class="card">${stage()}<h2>${md(t)}、今日はどうだった？</h2><p>気楽に24問。1〜5で答えてくれれば、こちらでまとめるよ。</p>
 <p class="sub">記録した日数 ${dates().length}日 ／ 連続 ${streak()}日</p>
-<button class="primary" id="go">${done?"今日の分を答え直す":"話をはじめる"}</button>${done?'<button id="see">今日の結果を見る</button>':""}</section>
+<button class="primary" id="go">${done?"今日の分を答え直す":"話をはじめる"}</button>${done?'<button id="see">今日の結果を見る</button>':""}
+<button id="goY">${valid(memory[yday()])?"昨日の分を答え直す":"昨日の分を記録する"}（${md(yday())}）</button></section>
 <p class="sub">記録はこの端末のブラウザだけに保存されます。日々のふり返り用で、医学的な診断ではありません。</p>`;
-go.onclick=()=>{ans=[];step=0;day=today();question()};if(done)see.onclick=()=>result(t)}
+go.onclick=()=>start(today());goY.onclick=()=>start(yday());if(done)see.onclick=()=>result(t)}
 
 function question(){nav(false);const q=Q[step];
-app.innerHTML=`<section class="card"><p class="sub">質問 ${step+1} / ${Q.length}</p><div class="bar"><i style="width:${step/Q.length*100}%"></i></div>
-${stage()}<p class="say q" id="say" aria-live="polite">${q[0]}</p>
+app.innerHTML=`<section class="card"><p class="sub">${md(day)}の記録 ／ 質問 ${step+1} / ${Q.length}</p><div class="bar"><i style="width:${step/Q.length*100}%"></i></div>
+${stage()}<p class="say q" id="say" aria-live="polite">${words(q[0])}</p>
 <div class="ends"><span>当てはまらない</span><span>当てはまる</span></div>
 <div class="opts">${[1,2,3,4,5].map(v=>`<button data-v="${v}" aria-pressed="false">${v}</button>`).join("")}</div>
 <button class="primary" id="next" hidden>${step<Q.length-1?"次の質問へ":"結果を見る"}</button>
 <button id="back">${step?"前の質問へ":"やめる"}</button></section>`;
 const reply=v=>{ans[step]=v;const lv=n=>n<3?0:n>3?2:1;
- pose=REACT[q[1]][lv(q[5]?6-v:v)];say.textContent=q[2+lv(v)];next.hidden=false;
+ pose=REACT[q[1]][lv(q[5]?6-v:v)];say.textContent=words(q[2+lv(v)]);next.hidden=false;
  app.querySelectorAll("[data-v]").forEach(b=>b.setAttribute("aria-pressed",+b.dataset.v===v))};
 app.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>reply(+b.dataset.v));
 pose="ask";if(ans[step])reply(ans[step]);
@@ -192,7 +197,8 @@ pose=t>=65?"joy":t>=45?"nod":"think";
 app.innerHTML=warn()+report(d,r,prev)+`<section class="card"><h2>6つの指数</h2>${radar(r)}<p class="sub">0〜100。怒り・悲しさ・鬱度は低いほど穏やかです。</p>
 ${CATS.map(c=>{const v=r[c.k],df=prev?v-prev[c.k]:null;return `<div class="item"><header><h3 style="color:var(--${c.k})">${c.n}</h3>
 <span class="num">${v}${df===null?"":`<small>前回比 ${df>0?"+":""}${df}</small>`}</span></header><p>${c.c[v<35?0:v<65?1:2]}</p></div>`}).join("")}
-</section>${ds.length>=3?trends(ds.filter(k=>k<=d&&dayNo(d)-dayNo(k)<30)):""}${care(d)}${verdict(r)}<button class="primary" id="toHist">これまでのグラフを見る</button>`;
+</section>${ds.length>=3?trends(ds.filter(k=>k<=d&&dayNo(d)-dayNo(k)<30)):""}${care(d)}${verdict(r)}${d===today()||d===yday()?'<button id="redo">この日の分を答え直す</button>':""}<button class="primary" id="toHist">これまでのグラフを見る</button>`;
+if(d===today()||d===yday())redo.onclick=()=>start(d);
 toHist.onclick=history_;scrollTo(0,0)}
 
 function care(d){const ds=dates(),i=ds.indexOf(d),last=ds.slice(Math.max(0,i-2),i+1);
