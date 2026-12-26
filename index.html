@@ -20,6 +20,9 @@
 :root[data-theme="dark"]{--bg:#141b24;--card:#1d2632;--fg:#e8eef5;--sub:#a3b1c2;--line:#33404f;--accent:#7db5dd;--on:#10202c;
 --joy:#e8b055;--ang:#ef8076;--sad:#7ea6ec;--dep:#ab9bd6;--luck:#6cc592;--rel:#58c2c9;--stage:#8c9db1;color-scheme:dark}
 *{box-sizing:border-box}
+/* 連打してもダブルタップ拡大しない（指2本の拡大はそのまま使える） */
+*{touch-action:manipulation}
+button,.stage,.bar,.ends{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 body{background:var(--bg);color:var(--fg);font-family:var(--body);font-size:15px;line-height:1.7;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 main{max-width:600px;margin:0 auto;padding-block:20px 40px;display:flex;flex-direction:column;gap:16px}
 h1,h2,h3{font-family:var(--head);margin:0;line-height:1.4;text-wrap:balance}
