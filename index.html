@@ -175,13 +175,17 @@ app.innerHTML=`<section class="card"><p class="sub">${md(day)}の記録 ／ 質�
 ${stage()}<p class="say q" id="say" aria-live="polite">${words(q[0])}</p>
 <div class="ends"><span>当てはまらない</span><span>当てはまる</span></div>
 <div class="opts">${[1,2,3,4,5].map(v=>`<button data-v="${v}" aria-pressed="false">${v}</button>`).join("")}</div>
+<p class="sub" id="hint" hidden>同じ数字をもう一度押すと、質問が見られるよ。</p>
 <button class="primary" id="next" hidden>${step<Q.length-1?"次の質問へ":"結果を見る"}</button>
 <button id="back">${step?"前の質問へ":"やめる"}</button></section>`;
+let showingQ=true;
 const reply=v=>{ans[step]=v;const lv=n=>n<3?0:n>3?2:1;
- pose=REACT[q[1]][lv(q[5]?6-v:v)];say.textContent=words(q[2+lv(v)]);next.hidden=false;
+ pose=REACT[q[1]][lv(q[5]?6-v:v)];say.textContent=words(q[2+lv(v)]);next.hidden=false;hint.hidden=false;showingQ=false;
  app.querySelectorAll("[data-v]").forEach(b=>b.setAttribute("aria-pressed",+b.dataset.v===v))};
-shownAt=performance.now();let first=true;
-app.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>{if(first){timed(step);first=false}reply(+b.dataset.v)});
+shownAt=performance.now();let first=!ans[step];
+app.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>{const v=+b.dataset.v;if(first){timed(step);first=false}
+ /* 選んだ数字をもう一度押すと質問と返事が切り替わる */
+ if(ans[step]===v&&!showingQ){showingQ=true;say.textContent=words(q[0]);pose="ask"}else reply(v)});
 pose="ask";if(ans[step])reply(ans[step]);
 next.onclick=()=>{const go_on=()=>{step++;if(step<Q.length)question();else{load();memory[day]={...score(ans),a:ans,...(memory[day]&&memory[day].x?{x:memory[day].x}:{})};save();result(day)}};
 if(tooFast())check(go_on,run=>{step=run[0];ans.length=step;question()},()=>start(day));else go_on()};
