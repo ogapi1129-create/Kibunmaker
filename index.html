@@ -187,7 +187,7 @@ app.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>{const v=+b.dataset.v;
  /* 選んだ数字をもう一度押すと質問と返事が切り替わる */
  if(ans[step]===v&&!showingQ){showingQ=true;say.textContent=words(q[0]);pose="ask"}else reply(v)});
 pose="ask";if(ans[step])reply(ans[step]);
-next.onclick=()=>{const go_on=()=>{step++;if(step<Q.length)question();else{load();memory[day]={...score(ans),a:ans,...(memory[day]&&memory[day].x?{x:memory[day].x}:{})};save();result(day)}};
+next.onclick=()=>{const go_on=()=>{step++;if(step<Q.length)question();else{load();memory[day]={...score(ans),a:ans,...(memory[day]&&memory[day].x?{x:memory[day].x,t:memory[day].t,c:memory[day].c}:{})};save();result(day)}};
 if(tooFast())check(go_on,run=>{step=run[0];ans.length=step;question()},()=>start(day));else go_on()};
 back.onclick=()=>{fast=[];if(step){step--;question()}else home()}}
 
@@ -224,9 +224,9 @@ const canEdit=d=>d===today()||d===yday();
 function detail(d){const r=memory[d];if(!r.a)return null;const o={};CATS.forEach(c=>{let sum=0,n=0;
 const add=(v,rev)=>{sum+=rev?6-v:v;n++};Q.forEach((q,i)=>{if(q[1]===c.k&&r.a[i])add(r.a[i],q[5])});
 EX.forEach((q,i)=>{if(q[1]===c.k&&r.x&&r.x[i])add(r.x[i],q[2])});o[c.k]=n?Math.round((sum-n)/(n*4)*100):r[c.k]});return o}
-function extraCard(d){const n=exCount(d),o=n?detail(d):null;if(!n&&!canEdit(d))return "";
-return `<section class="card"><h2>くわしい記録</h2>${n?`<p class="sub">追加質問 ${n} / 100問。最初の24問と合わせた点数です。</p>`:"<p>追加で100問ある。好きなところで切り上げていい。</p>"}
-${o?radar(o)+`<ul>${CATS.map(c=>`<li>${c.n}：${o[c.k]}</li>`).join("")}</ul>`:""}
+const view=d=>exCount(d)&&detail(d)||memory[d];
+function extraCard(d){const n=exCount(d);if(!n&&!canEdit(d))return "";
+return `<section class="card"><h2>くわしい記録</h2>${n?`<p class="sub">追加質問 ${n} / 100問。この日の点数、グラフ、傾向には追加の回答も反映している。</p>`:"<p>追加で100問ある。好きなところで切り上げていい。</p>"}
 ${canEdit(d)&&n<EX.length?`<button class="primary" id="more">${n?"追加質問の続きから":"追加質問をはじめる"}</button>`:""}${n>=EX.length?'<button id="melt">最後のひとことを聞く</button>':""}${canEdit(d)&&n?'<button id="exRedo">追加質問を最初からやり直す</button>':""}</section>`}
 function extra(d,i,said){if(!canEdit(d))return home();nav(false);day=d;const q=EX[i];
 app.innerHTML=`<section class="card"><p class="sub">${md(d)} ／ 追加質問 ${i+1} / ${EX.length}（回答済み ${exCount(d)}）</p><div class="bar"><i style="width:${exCount(d)}%"></i></div>
@@ -235,12 +235,14 @@ ${stage()}<div class="say" style="display:block;min-height:7em" aria-live="polit
 <div class="opts">${[1,2,3,4,5].map(v=>`<button data-v="${v}" aria-pressed="${((memory[d].x||{})[i])===v}">${v}</button>`).join("")}</div>
 <div class="row"><button id="back"${i?"":" hidden"}>前の質問へ</button><button id="quit">ここで終える</button></div></section>`;
 app.querySelectorAll("[data-v]").forEach(b=>b.onclick=e=>{if(e.detail>1)return;const v=+b.dataset.v;load();if(!memory[d])return home();
-(memory[d].x=memory[d].x||{})[i]=v;save();timed(i);const e2=q[2]?6-v:v,lv=n=>n<3?0:n>3?2:1;pose=REACT[q[1]][lv(e2)];
-const go_on=()=>{if(exCount(d)>=EX.length)return guess(d,()=>finale(d));
+const m=memory[d];m.x=m.x||{};m.t=m.t||{};m.c=m.c||{};
+if(m.x[i]===undefined)m.t[i]=Math.round((performance.now()-shownAt)/100)/10;else if(m.x[i]!==v)m.c[i]=1;
+m.x[i]=v;save();timed(i);const e2=q[2]?6-v:v,lv=n=>n<3?0:n>3?2:1;pose=REACT[q[1]][lv(e2)];
+const go_on=()=>{if(exCount(d)>=EX.length)return guess(d,()=>finale(d),true);
 let next=i+1;while(next<EX.length&&memory[d].x[next])next++;
 if(next>=EX.length){next=0;while(memory[d].x[next])next++}
 extra(d,next,XR[q[1]][lv(v)])};
-if(tooFast())check(go_on,run=>{load();run.forEach(j=>delete memory[d].x[j]);save();extra(d,run[0],"では、ゆっくりいこう。")});else go_on()});
+if(tooFast())check(go_on,run=>{load();run.forEach(j=>["x","t","c"].forEach(k=>{if(memory[d][k])delete memory[d][k][j]}));save();extra(d,run[0],"では、ゆっくりいこう。")});else go_on()});
 shownAt=performance.now();
 back.onclick=()=>{fast=[];extra(d,i-1)};quit.onclick=()=>exCount(d)>=10?guess(d,()=>result(d)):result(d)}
 function resume(d){const x=memory[d].x||{};let i=0;while(x[i])i++;fast=[];trust=false;pose="ask";extra(d,i)}
@@ -275,12 +277,29 @@ GUESS.forEach(g=>{const v=[];g.keys.forEach(k=>{const rev=k[0]==="-",key=rev?k.s
 if(v.length<2)return;const m=avg(v),set=m>=3.5?g.hi:m<=2.5?g.lo:null;if(set)out.push([Math.abs(m-3),set])});
 const top=out.sort((a,b)=>b[0]-a[0]).slice(0,4).map(o=>o[1]);
 return top.length?top:[["どれもほどほどだな。今日は、いつも通りの一日だったのか？","いつも通りは、案外得がたいものだ。","何かあったんだな。言葉にしなくてもいい。"]]}
-function guess(d,done){nav(false);day=d;const list=guesses(d);let i=0;
+const short=q=>"「"+q.replace(/？$/,"")+"」";
+function digs(d){const m=memory[d]||{},x=m.x||{},t=m.t||{},ids=Object.keys(t).filter(i=>x[i]),out=[];
+const quick=ids.filter(i=>t[i]<1),rapid=quick.length>=20||(ids.length>=10&&quick.length/ids.length>=.3);
+const slow=ids.filter(i=>t[i]>=6&&t[i]<=60).sort((a,b)=>t[b]-t[a])[0];
+if(slow!==undefined)out.push([`${short(EX[slow][0])}の質問、少し迷っていたな。${Math.round(t[slow])}秒ほど。何か引っかかることがあったのか？`,"そうか。すぐ答えが出ないのは、ちゃんと向き合った証拠だ。","丁寧に考えていただけか。そういうところ、いいと思うよ。"]);
+const sure=ids.filter(i=>t[i]>=.5&&t[i]<2.5&&(x[i]===1||x[i]===5)).sort((a,b)=>t[a]-t[b])[0];
+if(!rapid&&sure!==undefined)out.push([`逆に${short(EX[sure][0])}は、即答で${x[sure]}だったな。迷う余地はなかったか？`,"だろうな。はっきりしていることがあるのは、悪くない。","勢いで押したのか。直したければ、あとからやり直せる。"]);
+const changed=Object.keys(m.c||{}).find(i=>x[i]);
+if(changed!==undefined)out.push([`${short(EX[changed][0])}は、一度答えを変えたな。あとの方が本音か？`,"そうか。言い直せるのは、自分をよく見ているからだ。","押し間違いか。気にするな。"]);
+const vals=Object.values(x),top=[1,2,3,4,5].map(v=>[v,vals.filter(a=>a===v).length]).sort((a,b)=>b[1]-a[1])[0];
+if(vals.length&&top[1]/vals.length>=.6)out.push([`ずいぶん${top[0]}が多かったな。${top[0]===3?"どちらとも言いにくい一日だったのか？":"今日はそれくらい、はっきりした一日だったのか？"}`,"そういう日もある。君の答えを信じるよ。","手が覚えてしまったかな。次は少しだけ、立ち止まってみてくれ。"]);
+const long_=ids.filter(i=>t[i]>60)[0];
+if(long_!==undefined)out.push([`${short(EX[long_][0])}で、しばらく手が止まっていた。席を外していたのか？`,"そうか。戻ってきてくれて何よりだ。","じっくり考えていたのか。それは大事な時間だったな。"]);
+const h=new Date().getHours();
+if(h>=23||h<4)out.push(["こんな時間に100問とは。もしかして、眠れないのか？","そうか。画面を閉じて、目だけでも休めよう。眠れなくても横になれば十分だ。","ならいい。ただ、夜更かしはほどほどにな。"]);
+if(rapid)out.push([`最後にひとつ。……途中、ずいぶん連打していたな。${quick.length}問は1秒もかかっていなかったぞ。100問は長いから気持ちはわかる。次は少しだけ、読んでくれると嬉しい。`]);
+return out}
+function guess(d,done,full){nav(false);day=d;const list=full?guesses(d).concat(digs(d)):guesses(d);let i=0;
 const ask=()=>{const g=list[i];pose="ask";
 app.innerHTML=`<section class="card"><p class="sub">ここからは、少し推理させてくれ ${i+1} / ${list.length}（レポートには含めない）</p>${stage()}
 <p class="say q" id="say" aria-live="polite">${words(g[0])}</p>
-<div class="row" id="choices">${["うん","ちがう","答えたくない"].map((n,k)=>`<button data-g="${k}" style="flex:1">${n}</button>`).join("")}</div>
-<button class="primary" id="next" hidden>${i<list.length-1?"次の予想へ":"おわる"}</button></section>`;
+<div class="row" id="choices"${g.length<2?" hidden":""}>${["うん","ちがう","答えたくない"].map((n,k)=>`<button data-g="${k}" style="flex:1">${n}</button>`).join("")}</div>
+<button class="primary" id="next"${g.length<2?"":" hidden"}>${i<list.length-1?"次へ":"おわる"}</button></section>`;
 app.querySelectorAll("[data-g]").forEach(b=>b.onclick=()=>{const k=+b.dataset.g;
  say.textContent=words(k===0?g[1]:k===1?g[2]:"わかった、聞かない。話したくなった時で構わない。");
  pose=["joy","shrug","nod"][k];choices.hidden=true;next.hidden=false});
@@ -294,7 +313,7 @@ app.innerHTML=`<section class="card">${stage()}<p class="say q" id="say" aria-li
 const show=()=>{say.textContent=words(LAST[i]).replace("昨日は","その日は");pose=["think","nod","idle","cross","melt","wave"][i];next.textContent=i<LAST.length-1?"……":"結果を見る"};
 next.onclick=()=>{if(i<LAST.length-1){i++;show()}else result(d)};show();scrollTo(0,0)}
 
-function result(d){nav(false);const r=memory[d],ds=dates(),prev=memory[ds[ds.indexOf(d)-1]],t=total(r);
+function result(d){nav(false);const r=view(d),ds=dates(),before=ds[ds.indexOf(d)-1],prev=before?view(before):null,t=total(r);
 pose=t>=65?"joy":t>=45?"nod":"think";
 app.innerHTML=warn()+report(d,r,prev)+`<section class="card"><h2>6つの指数</h2>${radar(r)}<p class="sub">0〜100。怒り・悲しさ・鬱度は低いほど穏やかです。</p>
 ${CATS.map(c=>{const v=r[c.k],df=prev?v-prev[c.k]:null;return `<div class="item"><header><h3 style="color:var(--${c.k})">${c.n}</h3>
@@ -304,19 +323,19 @@ if(d===today()||d===yday())redo.onclick=()=>start(d);
 if(document.getElementById("more"))more.onclick=()=>resume(d);
 if(document.getElementById("melt"))melt.onclick=()=>finale(d);
 if(document.getElementById("exRedo")){let sure=false;exRedo.onclick=()=>{if(!sure){sure=true;exRedo.textContent="追加の回答を消して、やり直す（もう一度押す）";return}
-load();if(!memory[d]||!canEdit(d))return home();delete memory[d].x;save();resume(d)}}
+load();if(!memory[d]||!canEdit(d))return home();delete memory[d].x;delete memory[d].t;delete memory[d].c;save();resume(d)}}
 toHist.onclick=history_;scrollTo(0,0)}
 
 function care(d){const ds=dates(),i=ds.indexOf(d),last=ds.slice(Math.max(0,i-2),i+1);
-const long=last.length===3&&last.every(k=>memory[k].dep>=65);
-if(memory[d].dep<75&&!long)return "";
+const long=last.length===3&&last.every(k=>view(k).dep>=65);
+if(view(d).dep<75&&!long)return "";
 return `<section class="card"><h3>つらさが続くときは</h3><p>ひとりで抱えなくて大丈夫です。身近な人や、心療内科などの専門家に相談してください。電話なら「よりそいホットライン」0120-279-338（24時間・無料）があります。今すぐ危険を感じるときは119番へ。</p></section>`}
 
 function line(c,ds){const W=340,H=110,x0=30,x1=330,y=v=>10+(100-v)*.8,a=dayNo(ds[0]),b=dayNo(ds[ds.length-1]),x=d=>a===b?(x0+x1)/2:x0+(dayNo(d)-a)/(b-a)*(x1-x0);
 let s=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${c.n}の推移">`;
 [0,50,100].forEach(v=>s+=`<line x1="${x0}" x2="${x1}" y1="${y(v)}" y2="${y(v)}" style="stroke:var(--line)"/><text x="${x0-6}" y="${y(v)+4}" text-anchor="end" font-size="10">${v}</text>`);
-s+=`<polyline fill="none" stroke-width="2" style="stroke:var(--${c.k})" points="${ds.map(d=>x(d)+","+y(memory[d][c.k])).join(" ")}"/>`;
-ds.forEach(d=>s+=`<circle cx="${x(d)}" cy="${y(memory[d][c.k])}" r="${ds.length>45?2:3.5}" style="fill:var(--${c.k})"><title>${md(d)}：${memory[d][c.k]}</title></circle>`);
+s+=`<polyline fill="none" stroke-width="2" style="stroke:var(--${c.k})" points="${ds.map(d=>x(d)+","+y(view(d)[c.k])).join(" ")}"/>`;
+ds.forEach(d=>s+=`<circle cx="${x(d)}" cy="${y(view(d)[c.k])}" r="${ds.length>45?2:3.5}" style="fill:var(--${c.k})"><title>${md(d)}：${view(d)[c.k]}</title></circle>`);
 s+=`<text x="${a===b?(x0+x1)/2:x0}" y="106" text-anchor="${a===b?"middle":"start"}" font-size="10">${md(ds[0])}</text>`;
 if(a!==b)s+=`<text x="${x1}" y="106" text-anchor="end" font-size="10">${md(ds[ds.length-1])}</text>`;
 return s+"</svg>"}
@@ -325,7 +344,7 @@ const avg=a=>a.reduce((s,v)=>s+v,0)/a.length;
 function corr(a,b){const x=avg(a),y=avg(b);let n=0,p=0,q=0;a.forEach((v,i)=>{n+=(v-x)*(b[i]-y);p+=(v-x)**2;q+=(b[i]-y)**2});return p&&q?n/Math.sqrt(p*q):0}
 function trends(ds){const head='<section class="card"><h2>最近の傾向</h2>';
 if(ds.length<3)return head+`<p>あと${3-ds.length}日分の記録がこの期間にそろえば、傾向を出せる。</p></section>`;
-const v=k=>ds.map(d=>memory[d][k]),t=ds.map(d=>total(memory[d])),x=ds.map(dayNo),span=x[x.length-1]-x[0];
+const v=k=>ds.map(d=>view(d)[k]),t=ds.map(d=>total(view(d))),x=ds.map(dayNo),span=x[x.length-1]-x[0];
 /* 期間の最初から最後までで、直線的に何点動いたか */
 const move=a=>{const mx=avg(x),my=avg(a);let n=0,m=0;x.forEach((d,i)=>{n+=(d-mx)*(a[i]-my);m+=(d-mx)**2});return m?n/m*span:0};
 const list=[],tm=move(t);
@@ -346,7 +365,7 @@ return head+`<p class="sub">この期間の${ds.length}日分から</p><ul>${lis
 function history_(){nav(true);const all=dates(),ds=range?all.filter(d=>dayNo(today())-dayNo(d)<range):all;
 let h=warn()+`<div class="row">${[[7,"7日"],[30,"30日"],[0,"すべて"]].map(([v,n])=>`<button data-r="${v}" aria-pressed="${range===v}">${n}</button>`).join("")}</div>`;
 if(!ds.length)h+='<section class="card"><p>この期間の記録はまだありません。質問に答えると、ここに6つのグラフが育っていきます。</p></section>';
-else{h+=trends(ds)+CATS.map(c=>`<section class="card"><header style="display:flex;justify-content:space-between;gap:8px"><h3 style="color:var(--${c.k})">${c.n}</h3><span class="sub">平均 ${Math.round(ds.reduce((s,d)=>s+memory[d][c.k],0)/ds.length)}</span></header>${line(c,ds)}</section>`).join("");
+else{h+=trends(ds)+CATS.map(c=>`<section class="card"><header style="display:flex;justify-content:space-between;gap:8px"><h3 style="color:var(--${c.k})">${c.n}</h3><span class="sub">平均 ${Math.round(ds.reduce((s,d)=>s+view(d)[c.k],0)/ds.length)}</span></header>${line(c,ds)}</section>`).join("");
 h+=`<section class="card"><h3>日ごとの結果</h3><div class="row">${ds.slice().reverse().map(d=>`<button data-d="${d}">${md(d)}</button>`).join("")}</div></section>`}
 h+=`<details class="card"><summary>記録のバックアップ・削除</summary><p class="sub">機種変更の前に文字列をコピーして、メモなどに保存してください。新しい端末では貼り付けて「読み込む」を押します。</p>
 <textarea id="box" aria-label="バックアップの文字列"></textarea><div class="row"><button id="exp">書き出してコピー</button><button id="imp">読み込む</button><button id="del">すべて削除</button></div><p id="msg" role="status"></p></details>`;
