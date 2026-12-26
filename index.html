@@ -46,6 +46,7 @@ svg{display:block;width:100%;height:auto}svg text{fill:var(--sub);font-family:va
 .num{font-family:var(--head);font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
 .num small{font-size:12px;color:var(--sub);font-weight:500;margin-left:6px}
 .row{display:flex;gap:8px;flex-wrap:wrap}
+button:disabled{opacity:.4;cursor:default}
 textarea{width:100%;min-height:90px;font-size:12px;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px}
 summary{cursor:pointer}
 </style>
@@ -120,7 +121,8 @@ think:[90,172,148,160,170,162,136,98,-3,2,-10],
 relax:[44,84,94,54,196,84,146,54,0,0,6],
 tense:[84,156,114,132,156,156,126,132,0,6,0],
 lucky:[48,150,88,176,190,108,186,48,2,-4,8],
-shrug:[56,152,34,120,184,152,206,120,0,3,10]};
+shrug:[56,152,34,120,184,152,206,120,0,3,10],
+melt:[72,160,82,192,172,168,112,140,-5,4,-12]};
 const MOVE={joy:"bounce",lucky:"bounce",angry:"shake",tense:"shake",wave:"wave",relax:"sway",pleased:"clap",nod:"nod",sad:"sob"};
 const REACT={joy:["droop","nod","joy"],ang:["relax","cross","angry"],sad:["nod","think","sad"],dep:["pleased","shrug","droop"],luck:["shrug","nod","lucky"],rel:["tense","think","relax"]};
 let pose="idle",cur=POSE.idle.slice();
@@ -142,15 +144,31 @@ requestAnimationFrame(draw);
 
 const yday=()=>{const d=new Date();d.setDate(d.getDate()-1);return today(d)};
 /* 記録・答え直しができるのは今日と昨日だけ */
-function start(d){if(d!==today()&&d!==yday())return home();ans=memory[d]&&Array.isArray(memory[d].a)?memory[d].a.slice():[];step=0;day=d;question()}
+function start(d){if(d!==today()&&d!==yday())return home();ans=memory[d]&&Array.isArray(memory[d].a)?memory[d].a.slice():[];step=0;day=d;fast=[];trust=false;question()}
 const words=x=>day===today()?x:x.replace("明日も","次の日も").replace(/今日(?!は早く)/g,"昨日");
 function home(){nav(false);const t=today(),done=valid(memory[t]);pose="wave";
-app.innerHTML=warn()+`<section class="card">${stage()}<h2>${md(t)}、今日はどうだった？</h2><p>気楽に24問。1〜5で答えてくれれば、こちらでまとめるよ。</p>
+app.innerHTML=warn()+`<nav aria-label="結果を見る">${[[t,"今日","see"],[yday(),"昨日","seeY"]].map(([d,n,id])=>`<button id="${id}"${valid(memory[d])?"":" disabled"}>${n}の結果${valid(memory[d])?"を見る":"（未記録）"}</button>`).join("")}</nav><section class="card">${stage()}<h2>${md(t)}、今日はどうだった？</h2><p>気楽に24問。1〜5で答えてくれれば、こちらでまとめるよ。</p>
 <p class="sub">記録した日数 ${dates().length}日 ／ 連続 ${streak()}日</p>
-<button class="primary" id="go">${done?"今日の分を答え直す":"話をはじめる"}</button>${done?'<button id="see">今日の結果を見る</button>':""}
+<button class="primary" id="go">${done?"今日の分を答え直す":"話をはじめる"}</button>
 <button id="goY">${valid(memory[yday()])?"昨日の分を答え直す":"昨日の分を記録する"}（${md(yday())}）</button></section>
 <p class="sub">記録はこの端末のブラウザだけに保存されます。日々のふり返り用で、医学的な診断ではありません。</p>`;
-go.onclick=()=>start(today());goY.onclick=()=>start(yday());if(done)see.onclick=()=>result(t)}
+go.onclick=()=>start(today());goY.onclick=()=>start(yday());see.onclick=()=>result(t);seeY.onclick=()=>result(yday())}
+
+/* 早すぎる回答の確認: FAST_MS未満がFAST_RUN問続いたら声をかける */
+const FAST_MS=1200,FAST_RUN=5;
+let fast=[],shownAt=0,trust=false;
+function timed(i){if(performance.now()-shownAt<FAST_MS){if(!fast.includes(i))fast.push(i)}else fast=[]}
+const tooFast=()=>!trust&&fast.length>=FAST_RUN;
+function check(go_on,redo_,restart){const run=fast.slice();fast=[];
+const panel=(text,p,btns)=>{pose=p;nav(false);
+app.innerHTML=`<section class="card">${stage()}<p class="say q" aria-live="polite">${text}</p>${btns.map((b,i)=>`<button data-c="${i}"${i?"":' class="primary"'}>${b[0]}</button>`).join("")}</section>`;
+app.querySelectorAll("[data-c]").forEach(e=>e.onclick=ev=>{if(ev.detail>1)return;btns[+e.dataset.c][1]()});scrollTo(0,0)};
+const hold=()=>{const bs=[...app.querySelectorAll("[data-c]")];bs.forEach(b=>b.disabled=true);setTimeout(()=>bs.forEach(b=>b.disabled=false),3000)};
+const again=(text,p)=>panel(text,p,[["早かったところからやり直す",()=>redo_(run)],...(restart?[["最初からやり直す",restart]]:[]),["このまま続ける",go_on]]);
+panel(`……ちょっと待って。${run.length}問続けて、すごい速さだったけど。適当に答えてない？`,"cross",[
+["ちゃんと答えてる",()=>{trust=true;again("そっか、即決タイプなんだね。疑ってごめん。念のため聞くけど、やり直す？","nod")}],
+["ちょっと適当だったかも",()=>again("正直でよろしい。せっかくだし、やり直す？","shrug")]]);
+hold()}
 
 function question(){nav(false);const q=Q[step];
 app.innerHTML=`<section class="card"><p class="sub">${md(day)}の記録 ／ 質問 ${step+1} / ${Q.length}</p><div class="bar"><i style="width:${step/Q.length*100}%"></i></div>
@@ -162,10 +180,12 @@ ${stage()}<p class="say q" id="say" aria-live="polite">${words(q[0])}</p>
 const reply=v=>{ans[step]=v;const lv=n=>n<3?0:n>3?2:1;
  pose=REACT[q[1]][lv(q[5]?6-v:v)];say.textContent=words(q[2+lv(v)]);next.hidden=false;
  app.querySelectorAll("[data-v]").forEach(b=>b.setAttribute("aria-pressed",+b.dataset.v===v))};
-app.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>reply(+b.dataset.v));
+shownAt=performance.now();let first=true;
+app.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>{if(first){timed(step);first=false}reply(+b.dataset.v)});
 pose="ask";if(ans[step])reply(ans[step]);
-next.onclick=()=>{step++;if(step<Q.length)question();else{load();memory[day]={...score(ans),a:ans};save();result(day)}};
-back.onclick=()=>{if(step){step--;question()}else home()}}
+next.onclick=()=>{const go_on=()=>{step++;if(step<Q.length)question();else{load();memory[day]={...score(ans),a:ans,...(memory[day]&&memory[day].x?{x:memory[day].x}:{})};save();result(day)}};
+if(tooFast())check(go_on,run=>{step=run[0];ans.length=step;question()},()=>start(day));else go_on()};
+back.onclick=()=>{fast=[];if(step){step--;question()}else home()}}
 
 const total=r=>Math.round((r.joy+r.luck+r.rel+300-r.ang-r.sad-r.dep)/6);
 const TODO={joy:"好きな曲を1曲、ちゃんと聴く",ang:"イライラしたことを紙に書いて、閉じる",sad:"温かいものを飲んで、気を許せる人に一言送る",dep:"予定をひとつ減らして、早めに布団に入る",luck:"今日あった「まあ良かったこと」を1つメモする",rel:"4秒吸って8秒吐く呼吸を5回"};
@@ -192,13 +212,52 @@ s+=`<polygon points="${poly(c=>r[c.k])}" style="fill:var(--accent);stroke:var(--
 CATS.forEach((c,i)=>{const q=p(i,r[c.k]);s+=`<circle cx="${q[0]}" cy="${q[1]}" r="4" style="fill:var(--${c.k})"/>`});
 return s+"</svg>"}
 
+/* 追加質問100問: [質問, 指数, 逆転] */
+const EX=[["おいしいもの、食べた？","joy"],["予定を邪魔されてムッとした？","ang"],["期待していたことが外れて落ち込んだ？","sad"],["朝、起き上がるのがつらかった？","dep"],["乗り物や信号がいいタイミングだった？","luck"],["ゆっくり味わって食事できた？","rel"],["いい音楽や声に出会えた？","joy"],["待たされてイラッとした？","ang"],["自分だけ輪の外にいる気がした？","sad"],["身支度がいつもより重たかった？","dep"],["欲しいものがちょうど手に入った？","luck"],["深く息ができていた？","rel"],["誰かとの会話、楽しかった？","joy"],["言い方がきつい人に出会った？","ang"],["言われた一言が引っかかって沈んだ？","sad"],["集中が続かなかった？","dep"],["天気が味方してくれた？","luck"],["ぐっすり眠れた感覚があった？","rel"],["何か作ったり、手を動かしたりして楽しかった？","joy"],["自分の話を聞いてもらえなかった？","ang"],["昔を思い出して切なくなった？","sad"],["簡単なことも決められなかった？","dep"],["誰かに親切にしてもらえた？","luck"],["ひとりで落ち着ける時間があった？","rel"],["空や景色を見て「いいな」と思った？","joy"],["物に当たりたくなった？","ang"],["誰かに会いたくなった？","sad"],["食欲がいつもと違った？","dep"],["勘が当たった？","luck"],["安心して話せる人といられた？","rel"],["推しや好きなものに癒やされた？","joy"],["音や人混みがうっとうしかった？","ang"],["がんばりが報われない気がした？","sad"],["寝つけないか、寝すぎた？","dep"],["会いたい人とうまく会えた？","luck"],["お風呂や着替えでほっとした？","rel"],["達成感のあること、あった？","joy"],["理不尽だと思うことがあった？","ang"],["ふいに胸がぎゅっとなった？","sad"],["人と話すのがしんどかった？","dep"],["お得なことがあった？","luck"],["急かされずに過ごせた？","rel"],["ちょっと得意げになる瞬間はあった？","joy"],["つい言い方が強くなった？","ang"],["大事なものをなくした気分になった？","sad"],["返信するのがおっくうだった？","dep"],["ミスしそうで、ぎりぎり助かった？","luck"],["スマホから離れる時間があった？","rel"],["新しいことを知って面白かった？","joy"],["心の中で文句を言った？","ang"],["誰かの悲しい話に引っぱられた？","sad"],["頭がぼんやりしていた？","dep"],["いい知らせが届いた？","luck"],["外の空気を気持ちよく感じた？","rel"],["誰かに「ありがとう」と言われた？","joy"],["機械やアプリにイライラした？","ang"],["本当の気持ちを言えなかった？","sad"],["先のことを考えると気が重かった？","dep"],["くじやゲームで引きがよかった？","luck"],["居心地のいい場所にいられた？","rel"],["鼻歌が出るような気分の時はあった？","joy"],["自分の失敗に腹が立った？","ang"],["笑っていても、心は別だった？","sad"],["何をしても楽しさが薄かった？","dep"],["選んだものが当たりだった？","luck"],["ぼーっとできる時間があった？","rel"],["時間があっという間だった？","joy"],["約束を軽く扱われた気がした？","ang"],["「わかってもらえないな」と思った？","sad"],["部屋の片づけに手が出なかった？","dep"],["ちょうどいい一言や情報に出会えた？","luck"],["あごや眉間に力が入っていた？","rel",1],["自分から何かやってみた？","joy"],["ため息まじりに「は？」と思った？","ang"],["静かな時間がさみしく感じた？","sad"],["時間だけが過ぎた感じがした？","dep"],["予定が思ったより早く片づいた？","luck"],["時間に追われている感じがした？","rel",1],["くだらないことで笑えた？","joy"],["比べられて嫌な気分になった？","ang"],["後悔することがあった？","sad"],["いつもより自分を責めた？","dep"],["きれいなものを偶然見つけた？","luck"],["頭の中がずっと忙しかった？","rel",1],["楽しみな予定を思い浮かべた？","joy"],["頭に血がのぼる瞬間があった？","ang"],["ため息が多かった？","sad"],["横になっていたい時間が長かった？","dep"],["なんとなく「ついてる」と感じた？","luck"],["何かを気にして休まらなかった？","rel",1],["今日の話、誰かにしたくなった？","joy"],["誰にも話しかけられたくなかった？","ang"],["がっかりする知らせがあった？","sad"],["「もう休みたい」と何度も思った？","dep"],["いい出会いや再会があった？","luck"],["香りや温かさに癒やされた？","rel"],["体を動かして気持ちよかった？","joy"],["前の出来事を思い出してムカついた？","ang"],["誰かに甘えたくなった？","sad"],["小さな用事が大きな山に見えた？","dep"]];
+const XR={joy:["そっか、次に期待。","ほどほど、いいね。","それはいいね。"],ang:["穏やかで何より。","少しだけ、か。","それは腹が立つね。"],sad:["大丈夫そうだね。","少し沁みた感じか。","そっか、つらかったね。"],dep:["動けてるね。","少し重め、と。","無理しないでいいよ。"],luck:["そういう日もある。","まあまあの引きだ。","ついてたね。"],rel:["休み足りないかも。","そこそこ休めたね。","いい時間だったね。"]};
+const exCount=d=>Object.keys((memory[d]||{}).x||{}).length;
+const canEdit=d=>d===today()||d===yday();
+function detail(d){const r=memory[d];if(!r.a)return null;const o={};CATS.forEach(c=>{let sum=0,n=0;
+const add=(v,rev)=>{sum+=rev?6-v:v;n++};Q.forEach((q,i)=>{if(q[1]===c.k&&r.a[i])add(r.a[i],q[5])});
+EX.forEach((q,i)=>{if(q[1]===c.k&&r.x&&r.x[i])add(r.x[i],q[2])});o[c.k]=n?Math.round((sum-n)/(n*4)*100):r[c.k]});return o}
+function extraCard(d){const n=exCount(d),o=n?detail(d):null;if(!n&&!canEdit(d))return "";
+return `<section class="card"><h2>くわしい記録</h2>${n?`<p class="sub">追加質問 ${n} / 100問。最初の24問と合わせた点数です。</p>`:"<p>追加で100問あるよ。好きなところでやめて大丈夫。</p>"}
+${o?radar(o)+`<ul>${CATS.map(c=>`<li>${c.n}：${o[c.k]}</li>`).join("")}</ul>`:""}
+${canEdit(d)&&n<EX.length?`<button class="primary" id="more">${n?"追加質問の続きから":"追加質問をはじめる"}</button>`:""}${n>=EX.length?'<button id="melt">最後のひとことを聞く</button>':""}${canEdit(d)&&n?'<button id="exRedo">追加質問を最初からやり直す</button>':""}</section>`}
+function extra(d,i,said){if(!canEdit(d))return home();nav(false);day=d;const q=EX[i];
+app.innerHTML=`<section class="card"><p class="sub">${md(d)} ／ 追加質問 ${i+1} / ${EX.length}（回答済み ${exCount(d)}）</p><div class="bar"><i style="width:${exCount(d)}%"></i></div>
+${stage()}<div class="say" style="display:block;min-height:7em" aria-live="polite"><p class="sub">${said||"じゃあ、もう少し聞かせて。"}</p><p class="q" style="min-height:0">${words(q[0])}</p></div>
+<div class="ends"><span>当てはまらない</span><span>当てはまる</span></div>
+<div class="opts">${[1,2,3,4,5].map(v=>`<button data-v="${v}" aria-pressed="${((memory[d].x||{})[i])===v}">${v}</button>`).join("")}</div>
+<div class="row"><button id="back"${i?"":" hidden"}>前の質問へ</button><button id="quit">ここで終える</button></div></section>`;
+app.querySelectorAll("[data-v]").forEach(b=>b.onclick=e=>{if(e.detail>1)return;const v=+b.dataset.v;load();if(!memory[d])return home();
+(memory[d].x=memory[d].x||{})[i]=v;save();timed(i);const e2=q[2]?6-v:v,lv=n=>n<3?0:n>3?2:1;pose=REACT[q[1]][lv(e2)];
+const go_on=()=>{if(exCount(d)>=EX.length)return finale(d);
+let next=i+1;while(next<EX.length&&memory[d].x[next])next++;
+if(next>=EX.length){next=0;while(memory[d].x[next])next++}
+extra(d,next,XR[q[1]][lv(v)])};
+if(tooFast())check(go_on,run=>{load();run.forEach(j=>delete memory[d].x[j]);save();extra(d,run[0],"じゃあ、ゆっくりいこう。")});else go_on()});
+shownAt=performance.now();
+back.onclick=()=>{fast=[];extra(d,i-1)};quit.onclick=()=>result(d)}
+function resume(d){const x=memory[d].x||{};let i=0;while(x[i])i++;fast=[];trust=false;pose="ask";extra(d,i)}
+/* 100問完走の特別セリフ */
+const LAST=["……え、ほんとに最後まで来たの？","100問も、自分のこと話してくれたんだ。","ちゃんと全部聞いてたよ。笑ったことも、しんどかったことも。","ここまで付き合ってくれる君、正直ずるいと思う。……嬉しくなるだろ。","えらかったね。","あとはもう何も頑張らなくていい。あったかくして、ゆっくりおやすみ。"];
+function finale(d){nav(false);let i=0;
+app.innerHTML=`<section class="card">${stage()}<p class="say q" id="say" aria-live="polite"></p><button class="primary" id="next">……</button></section>`;
+const show=()=>{say.textContent=words(LAST[i]).replace("昨日は","その日は");pose=["think","nod","idle","cross","melt","wave"][i];next.textContent=i<LAST.length-1?"……":"結果を見る"};
+next.onclick=()=>{if(i<LAST.length-1){i++;show()}else result(d)};show();scrollTo(0,0)}
+
 function result(d){nav(false);const r=memory[d],ds=dates(),prev=memory[ds[ds.indexOf(d)-1]],t=total(r);
 pose=t>=65?"joy":t>=45?"nod":"think";
 app.innerHTML=warn()+report(d,r,prev)+`<section class="card"><h2>6つの指数</h2>${radar(r)}<p class="sub">0〜100。怒り・悲しさ・鬱度は低いほど穏やかです。</p>
 ${CATS.map(c=>{const v=r[c.k],df=prev?v-prev[c.k]:null;return `<div class="item"><header><h3 style="color:var(--${c.k})">${c.n}</h3>
 <span class="num">${v}${df===null?"":`<small>前回比 ${df>0?"+":""}${df}</small>`}</span></header><p>${c.c[v<35?0:v<65?1:2]}</p></div>`}).join("")}
-</section>${ds.length>=3?trends(ds.filter(k=>k<=d&&dayNo(d)-dayNo(k)<30)):""}${care(d)}${verdict(r)}${d===today()||d===yday()?'<button id="redo">この日の分を答え直す</button>':""}<button class="primary" id="toHist">これまでのグラフを見る</button>`;
+</section>${ds.length>=3?trends(ds.filter(k=>k<=d&&dayNo(d)-dayNo(k)<30)):""}${care(d)}${extraCard(d)}${verdict(r)}${d===today()||d===yday()?'<button id="redo">この日の分を答え直す</button>':""}<button class="primary" id="toHist">これまでのグラフを見る</button>`;
 if(d===today()||d===yday())redo.onclick=()=>start(d);
+if(document.getElementById("more"))more.onclick=()=>resume(d);
+if(document.getElementById("melt"))melt.onclick=()=>finale(d);
+if(document.getElementById("exRedo")){let sure=false;exRedo.onclick=()=>{if(!sure){sure=true;exRedo.textContent="追加の回答を消して、やり直す（もう一度押す）";return}
+load();if(!memory[d]||!canEdit(d))return home();delete memory[d].x;save();resume(d)}}
 toHist.onclick=history_;scrollTo(0,0)}
 
 function care(d){const ds=dates(),i=ds.indexOf(d),last=ds.slice(Math.max(0,i-2),i+1);
@@ -249,7 +308,7 @@ app.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>{range=+b.dataset.r;hi
 app.querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>result(b.dataset.d));
 exp.onclick=()=>{box.value=JSON.stringify(memory);const f=()=>{box.select();msg.textContent="選択した文字列をコピーしてください。"};
  try{navigator.clipboard.writeText(box.value).then(()=>msg.textContent="コピーしました。",f)}catch(e){f()}};
-imp.onclick=()=>{try{const d=JSON.parse(box.value);let n=0;for(const k in d)if(/^\d{4}-\d\d-\d\d$/.test(k)&&valid(d[k])){const o={};CATS.forEach(c=>o[c.k]=Math.round(d[k][c.k]));if(Array.isArray(d[k].a))o.a=d[k].a.map(Number);memory[k]=o;n++}
+imp.onclick=()=>{try{const d=JSON.parse(box.value);let n=0;for(const k in d)if(/^\d{4}-\d\d-\d\d$/.test(k)&&valid(d[k])){const o={};CATS.forEach(c=>o[c.k]=Math.round(d[k][c.k]));if(Array.isArray(d[k].a))o.a=d[k].a.map(Number);if(d[k].x&&typeof d[k].x==="object"){o.x={};for(const i in d[k].x){const v=Number(d[k].x[i]);if(i>=0&&i<100&&v>=1&&v<=5)o.x[i]=v}}memory[k]=o;n++}
  if(!n)throw 0;save();history_();app.querySelector("details").open=true;msg.textContent=n+"日分を読み込みました。"}catch(e){msg.textContent="読み込めませんでした。書き出した文字列をそのまま貼り付けてください。"}};
 let sure=false;del.onclick=()=>{if(!sure){sure=true;del.textContent="本当に削除する";return}memory={};save();history_()}}
 
