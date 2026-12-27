@@ -601,14 +601,14 @@ const VOL=[[/見よう$/,"見る"],[/寝よう$/,"寝る"],[/しよう$/,"する
 const teStem=v=>{const s=stem(v);return s};
 function keigo(x,p){ /* x: 文末の記号を除いた文 */
 let m;
-const FIXED={"そうか":"そうですか","おはよう":"おはようございます","こんばんは":"こんばんは","はじめまして":"はじめまして","ようこそ":"ようこそ","ところで":"ところで","ふむ":"ふむ","ふっ":"ふふ","ちょっと待った":"ちょっと待ってください","わかった":"わかりました","採点が厳しすぎるぞ、君は":"採点が厳しすぎますよ、君は","では、こちらはどうだ":"では、こちらはどうでしょう"};
+const FIXED={"そうか":"そうですか","多少はな":"多少はありますね","どうした":"どうしました","おはよう":"おはようございます","こんばんは":"こんばんは","はじめまして":"はじめまして","ようこそ":"ようこそ","ところで":"ところで","ふむ":"ふむ","ふっ":"ふふ","ちょっと待った":"ちょっと待ってください","わかった":"わかりました","採点が厳しすぎるぞ、君は":"採点が厳しすぎますよ、君は","では、こちらはどうだ":"では、こちらはどうでしょう"};
 if(Object.hasOwn(FIXED,x))return FIXED[x];
-if(/(を|に)$/.test(x))return x;
-const NO=[[/崩すなよ$/,"崩さないでくださいね"],[/引きずるな$/,"引きずらないでください"],[/削るなよ$/,"削らないでくださいね"],[/(す)るなよ$/,"しないでくださいね"],[/るなよ$/,"ないでくださいね"],[/むなよ$/,"まないでくださいね"]];
+if(/(を|に|が|へ|見て)$/.test(x))return x;
+const NO=[[/大事にしろよ$/,"大事にしてくださいね"],[/気にするな$/,"気にしないでください"],[/崩すなよ$/,"崩さないでくださいね"],[/引きずるな$/,"引きずらないでください"],[/削るなよ$/,"削らないでくださいね"],[/(す)るなよ$/,"しないでくださいね"],[/るなよ$/,"ないでくださいね"],[/むなよ$/,"まないでくださいね"]];
 for(const [r,t] of NO)if(r.test(x))return x.replace(r,t);
 if(/、と$/.test(x))return x+"いうことですね";
 if(/、か$/.test(x))return x.slice(0,-1)+"ですか";
-if(/[てで]$/.test(x)&&p.includes("。"))return x+"ください";
+if(/(て|んで)$/.test(x)&&p.includes("。"))return x+"ください";
 if(m=x.match(/^(.*?)(?:て|で)くれ$/)){return x.slice(0,-2)+"ください"}
 if(m=x.match(/^(.*?)(て|で)ほしい$/))return m[1]+m[2]+"ほしいです";
 for(const [r,t] of IMP)if(r.test(x)){const d=x.replace(r,t),s=stem(d);return /て(おく|みる|あげる)$|で(おく|みる)$/.test(d)?d.replace(/(おく|みる|あげる)$/,v=>({おく:"おいてください",みる:"みてください",あげる:"あげてください"}[v])):d.endsWith("する")?d.slice(0,-2)+"してください":s?s+"ましょう":x}
@@ -635,26 +635,45 @@ const first=(x,R)=>{for(const [r,t] of R)if(r.test(x))return x.replace(r,t);retu
 /* 言い切りや問いかけに、それぞれの口ぐせを付ける */
 function casual(x,p,tone){const q=p.includes("？")||/か$/.test(x);
 if(tone==="gentle"||tone==="cheer"){if(x==="そうか")return "そっか";
- if(q)return first(x,[[/のか$/,"のかな"],[/んだろうか$/,"のかな"],[/だろうか$/,"かな"],[/(よう|こう)か$/,"$1か"],[/ないか$/,"ないかな"],[/(た|る|い)か$/,tone==="cheer"?"$1んだね":"$1のかな"],[/か$/,"かな"]])||x;
+ if(q)return first(x,[[/のか$/,"のかな"],[/んだろうか$/,"のかな"],[/だろうか$/,"かな"],[/(よう|こう)か$/,"$1か"],[/ないか$/,"ないかな"],[/どうだ$/,"どうかな"],[/(た|る|ない|しい)か$/,tone==="cheer"?"$1んだね":"$1のかな"],[/か$/,"かな"]])||x;
  return first(x,SOFT)||first(x,[[/(よう|おう|こう|そう|もう|ろう)$/,"$1ね"],[/ません$/,"ませんよ"],[/(ない)$/,"ないよ"],[/(た)$/,"たね"],[/(て)$/,"てね"],[/(る)$/,tone==="cheer"?"るよ":"るね"],[/(い)$/,"いね"]])||x}
 if(tone==="kansai"){x=x.replace(/いい/g,"ええ").replace(/ている/g,"とる").replace(/ていた/g,"とった").replace(/だが、/g,"せやけど、").replace(/だから/g,"やから");
  if(x==="そうか")return "そうなんや";
- if(q)return first(x,[[/のか$/,"んか"],[/(た|る|い)か$/,"$1んか"],[/なの$/,"なん"]])||x;
+ if(q)return first(x,[[/どうだ$/,"どうや"],[/のか$/,"んか"],[/(た|る|ない|しい)か$/,"$1んか"],[/なの$/,"なん"]])||x;
  return first(x,HARD)||first(x,[[/くない$/,"ないで"],[/([わかがさたなばまら])ない$/,"$1へん"],[/ない$/,"ないで"],[/(よう|おう|こう|そう|もう|ろう)$/,"$1か"],[/(て)$/,"てや"],[/とった$/,"とったな"],[/た$/,"たわ"],[/(る)$/,"るで"],[/ええ$/,"ええで"],[/い$/,"いな"]])||x}
 x=x.replace(/ている/g,"ておる").replace(/ていた/g,"ておった").replace(/ていない/g,"ておらぬ").replace(/だが、/g,"されど、");
 if(x==="そうか")return "左様か";
 if(q)return first(x,SAMURAI)||first(x,[[/(よう|こう)か$/,"$1か"],[/か$/,"でござるか"]])||x;
 return first(x,SAMURAI)||first(x,[[/ておらぬ$/,"ておらぬな"],[/くない$/,"くはない"],[/らない$/,"らぬ"],[/([わかがさたなばまら])ない$/,"$1ぬ"],[/(よう|おう|こう|そう|もう|ろう)$/,"$1ぞ"],[/(て)$/,"てくだされ"],[/た$/,"たのう"],[/ておる$/,"ておるな"],[/る$/,"るぞ"]])||x}
-function speak(text,tone){if(tone==="cool")return text;
+/* 直訳だとおかしくなる言い回し */
+const PLAIN_FIX={samurai:{"おはよう":"おはようでござる","はじめまして":"お初にお目にかかる","どうした":"いかがした","そんなに見て":"そんなに見つめて","こんばんは":"こんばんは","気にするな":"気にするでないぞ"},
+gentle:{"そんなに見て":"そんなに見て","多少はな":"多少はね","気にするな":"気にしないで","どうした":"どうしたの"},cheer:{"そんなに見て":"そんなに見て","多少はな":"多少はね","気にするな":"気にしないで","どうした":"どうしたの"},kansai:{"そんなに見て":"そんなに見て","どうした":"どないした"}};
+const NOT_DO=x=>x.replace(/崩すなよ$/,"崩すでないぞ").replace(/大事にしろよ$/,"大事にするのだぞ").replace(/労えよ$/,"労うのだぞ").replace(/引きずるな$/,"引きずるでないぞ");
+function one(x,p,tone){
+ if(tone==="polite")return keigo(x,p);
+ if(tone==="butler")return keigo(x,p).replace(/ありません(ね|よ|か)?$/,"ございません$1").replace(/があります(ね|よ)?$/,"がございます$1").replace(/いいです$/,"よろしいかと存じます").replace(/ないです(ね|よ)?$/,"ないかと存じます$1").replace(/(?<![いんた])です(ね|よ)?$/,"でございます$1").replace(/(?<![いんた])ですか$/,"でございますか").replace(/(?<!ません)でしたか$/,"でございましたか").replace(/てください(ね)?$/,"てくださいませ");
+ if(tone==="lady"){let k=keigo(x,p);if(p.includes("？"))k=k.replace(/ですか$/,"ですの");k=k.replace(/ましたか$/,"ましたかしら").replace(/てください(ね)?$/,"てくださいませ");
+  if(!p.includes("？")&&/(です|ます|ません|でした|ました)(ね|よ)?$/.test(k))k=k.replace(/(ね|よ)?$/,m=>m==="ね"?"わね":m==="よ"?"わよ":"わ");return k}
+ const f=PLAIN_FIX[tone];if(f&&Object.hasOwn(f,x))return f[x];
+ if(tone==="samurai"){const n=NOT_DO(x);if(n!==x)return n}
+ return casual(x,p,tone)}
+/* 一つの発言の中で、同じ口ぐせを重ねない */
+function speak(text,tone){if(tone==="cool")return text;let flavored=false,prev="";
 return text.replace(/([^。？！]*[^。？！…」\s、])([。？！]+)/g,(all,x,p)=>{
  if(!/[ぁ-ん]/.test(x))return all;
- if(tone==="gentle"||tone==="kansai"||tone==="samurai")return casual(x,p,tone)+p;
- if(tone==="cheer")return casual(x,p,tone)+(p==="。"?"！":p);
- let k=keigo(x,p);
- if(tone==="polite")return k+p;
- if(tone==="butler")return k.replace(/ありません(ね|よ|か)?$/,"ございません$1").replace(/があります(ね|よ)?$/,"がございます$1").replace(/いです(ね|よ)?$/,"いかと存じます$1").replace(/です(ね|よ)?$/,"でございます$1").replace(/ですか$/,"でございますか").replace(/でしたか$/,"でございましたか").replace(/てください(ね)?$/,"てくださいませ").replace(/しましょう$/,"いたしましょう")+p;
- k=k.replace(/ですか$/,"ですの").replace(/ましたか$/,"ましたかしら").replace(/てください(ね)?$/,"てくださいませ").replace(/ましょう$/,"ましょうね");
- if(!p.includes("？")&&/(です|ます|ません|でした|ました)(ね|よ)?$/.test(k))k=k.replace(/(ね|よ)?$/,m=>m==="ね"?"わね":m==="よ"?"わよ":"わ");return k+p})}
+ let out=one(x,p,tone);
+ if(tone==="butler"||tone==="lady"||tone==="samurai"){ /* 強い語尾は1回だけ。ほかは控えめな形 */
+  const base=tone==="samurai"?x:keigo(x,p);
+  if(out!==base){if(flavored)out=base;else flavored=true}
+  if(/ございます/.test(out))flavored=true}
+ const last=out.slice(-1);
+ if(last===prev){
+  if(last==="ね")out=out.replace(/(です|ます|ません|ました|でした|ございます)ね$/,"$1").replace(/だね$/,"だよ").replace(/(た|る|い)ね$/,"$1よ");
+  if(last==="な")out=out.replace(/やな$/,"や");
+  if(last==="で")out=out.replace(/やで$/,"や").replace(/(る)で$/,"$1わ")}
+ prev=out.slice(-1);
+ return out+(tone==="cheer"&&p==="。"?"！":p)})}
+
 /* ===== キャラのカスタム ===== */
 const DEF={tone:"cool",me:"私",you:"君",hair:"none",color:"#111418",body:"normal",face:"round"};
 /* 体型: [名前, 横幅, 腕の太さ, 全体の大きさ, 胴の形] */
@@ -681,9 +700,10 @@ let custom={...DEF};
 try{const c=JSON.parse(localStorage.getItem("kibun-custom"))||{};custom={tone:Object.hasOwn(TONES,c.tone)?c.tone:DEF.tone,me:clip(c.me,6)||DEF.me,you:clip(c.you,8)||DEF.you,hair:Object.hasOwn(HAIR,c.hair)?c.hair:DEF.hair,color:/^#[0-9a-f]{6}$/i.test(c.color)?c.color:DEF.color,body:Object.hasOwn(BODY,c.body)?c.body:DEF.body,face:Object.hasOwn(FACE,c.face)?c.face:DEF.face}}catch(e){}
 const keep=()=>{try{localStorage.setItem("kibun-custom",JSON.stringify(custom))}catch(e){}};
 /* 画面に出るセリフを、選んだ口調と呼び方に直す */
-function fix(n){const el=n.parentElement;if(!el||el.closest("textarea,details,.plain")||(el.closest(".custom")&&!el.closest("#sample")))return;
+const done_=new WeakMap();
+function fix(n){const el=n.parentElement;if(done_.get(n)===n.nodeValue||!el||el.closest("textarea,details,.plain")||(el.closest(".custom")&&!el.closest("#sample")))return;
 let t=n.nodeValue;if(el.closest(".say,#lead,#sample,section p:not(.sub),section li"))t=speak(t,custom.tone);
-t=t.replace(/[私君]/g,c=>c==="私"?custom.me:custom.you);if(t!==n.nodeValue)n.nodeValue=t}
+t=t.replace(/[私君]/g,c=>c==="私"?custom.me:custom.you);if(t!==n.nodeValue)n.nodeValue=t;done_.set(n,t)}
 new MutationObserver(list=>list.forEach(m=>m.addedNodes.forEach(n=>{if(!n.isConnected)return;if(n.nodeType===3)return fix(n);
 const w=document.createTreeWalker(n,NodeFilter.SHOW_TEXT),all=[];while(w.nextNode())all.push(w.currentNode);all.forEach(fix)}))).observe(document.getElementById("app"),{childList:true,subtree:true});
 
